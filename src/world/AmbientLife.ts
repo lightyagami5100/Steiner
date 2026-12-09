@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createToonMaterial, disableOutline } from '../engine/AnimeMaterials';
 
 interface MovingCar {
   mesh: THREE.Group;
@@ -48,9 +49,9 @@ export class AmbientLife {
 
   private buildYamanoteTrain(): THREE.Group {
     const train = new THREE.Group();
-    const steelMat = new THREE.MeshStandardMaterial({ color: '#c4cbd4', metalness: 0.45, roughness: 0.4 });
-    const greenMat = new THREE.MeshStandardMaterial({ color: '#7bc242', emissive: '#3e7319', emissiveIntensity: 0.25 });
-    const winMat = new THREE.MeshStandardMaterial({ color: '#27384d', emissive: '#b8e8ff', emissiveIntensity: 0.4 });
+    const steelMat = createToonMaterial({ color: '#c4cbd4', outlineThickness: 0.0022 });
+    const greenMat = createToonMaterial({ color: '#7bc242', emissive: '#3e7319', emissiveIntensity: 0.25, noOutline: true });
+    const winMat = createToonMaterial({ color: '#27384d', emissive: '#b8e8ff', emissiveIntensity: 0.4, noOutline: true });
 
     for (let i = 0; i < 4; i++) {
       const car = new THREE.Mesh(new THREE.BoxGeometry(2.8, 3.1, 13.5), steelMat);
@@ -74,13 +75,13 @@ export class AmbientLife {
       const car = new THREE.Group();
       const body = new THREE.Mesh(
         new THREE.BoxGeometry(1.9, 0.85, 4.1),
-        new THREE.MeshStandardMaterial({ color: colors[i % colors.length], roughness: 0.4 })
+        createToonMaterial({ color: colors[i % colors.length], outlineThickness: 0.0024 })
       );
       body.position.y = 0.58;
       body.castShadow = true;
       const cabin = new THREE.Mesh(
         new THREE.BoxGeometry(1.65, 0.65, 2.2),
-        new THREE.MeshStandardMaterial({ color: '#1b2433', roughness: 0.3 })
+        createToonMaterial({ color: '#1b2433', outlineThickness: 0.0024 })
       );
       cabin.position.y = 1.25;
       car.add(body, cabin);
@@ -96,18 +97,18 @@ export class AmbientLife {
     for (let i = 0; i < 12; i++) {
       const ped = new THREE.Group();
       const body = new THREE.Mesh(
-        new THREE.BoxGeometry(0.42, 0.8, 0.24),
-        new THREE.MeshStandardMaterial({ color: shirtColors[i % shirtColors.length], roughness: 0.75 })
+        new THREE.CapsuleGeometry(0.18, 0.46, 4, 8),
+        createToonMaterial({ color: shirtColors[i % shirtColors.length], outlineThickness: 0.0026 })
       );
       body.position.y = 0.95;
       const head = new THREE.Mesh(
-        new THREE.BoxGeometry(0.28, 0.3, 0.28),
-        new THREE.MeshStandardMaterial({ color: '#f3d3be', roughness: 0.65 })
+        new THREE.SphereGeometry(0.15, 10, 8),
+        createToonMaterial({ color: '#f3d3be', outlineThickness: 0.0026 })
       );
       head.position.y = 1.54;
       const legs = new THREE.Mesh(
-        new THREE.BoxGeometry(0.36, 0.6, 0.22),
-        new THREE.MeshStandardMaterial({ color: '#222630', roughness: 0.85 })
+        new THREE.CylinderGeometry(0.15, 0.16, 0.6, 8),
+        createToonMaterial({ color: '#222630', outlineThickness: 0.0026 })
       );
       legs.position.y = 0.32;
       ped.add(body, head, legs);
@@ -130,14 +131,16 @@ export class AmbientLife {
   }
 
   private buildRounders(): void {
-    const suitMat = new THREE.MeshStandardMaterial({ color: '#14171f', roughness: 0.7 });
-    const visorMat = new THREE.MeshStandardMaterial({ color: '#ff3b3b', emissive: '#ff1c1c', emissiveIntensity: 1.2 });
-    const coneMat = new THREE.MeshBasicMaterial({
-      color: '#ff2b2b',
-      transparent: true,
-      opacity: 0.24,
-      side: THREE.DoubleSide
-    });
+    const suitMat = createToonMaterial({ color: '#14171f', outlineThickness: 0.003 });
+    const visorMat = createToonMaterial({ color: '#ff3b3b', emissive: '#ff1c1c', emissiveIntensity: 1.2, noOutline: true });
+    const coneMat = disableOutline(
+      new THREE.MeshBasicMaterial({
+        color: '#ff2b2b',
+        transparent: true,
+        opacity: 0.24,
+        side: THREE.DoubleSide
+      })
+    );
 
     const routes: [number, number][][] = [
       [
@@ -166,7 +169,7 @@ export class AmbientLife {
       torso.position.y = 0.98;
       const legs = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.65, 0.24), suitMat);
       legs.position.y = 0.35;
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 0.32), new THREE.MeshStandardMaterial({ color: '#e8c4b0' }));
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), createToonMaterial({ color: '#e8c4b0', outlineThickness: 0.003 }));
       head.position.y = 1.65;
       const visor = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.1, 0.14), visorMat);
       visor.position.set(0, 1.67, 0.12);

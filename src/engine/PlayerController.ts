@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ZoneId } from '../types/game';
+import { updateOkabeBillboard } from '../world/CharacterMeshes';
 import { CollisionSystem } from './CollisionSystem';
 import { InputManager } from './InputManager';
 
@@ -10,6 +11,11 @@ export interface PlayerRig {
   leftArm: THREE.Mesh;
   rightArm: THREE.Mesh;
   coatTail: THREE.Mesh;
+  fallbackGroup?: THREE.Group;
+  cutoutQuad?: THREE.Mesh;
+  frontTex?: THREE.Texture;
+  backTex?: THREE.Texture;
+  depthMat?: THREE.MeshDepthMaterial;
 }
 
 export class PlayerController {
@@ -117,15 +123,24 @@ export class PlayerController {
       }
     }
 
-    // Animate Okabe rig
+    // Animate Okabe rig (Nano Banana directional cutout + sculpted fallback)
     this.rig.group.position.copy(this.position);
     this.rig.group.rotation.y = this.rotY;
+    updateOkabeBillboard(this.rig, this.camYaw, this.rotY, this.walkPhase, isMoving, isSprinting);
+
     const swing = isMoving ? Math.sin(this.walkPhase) * (isSprinting ? 0.65 : 0.45) : 0;
     this.rig.leftLeg.rotation.x = swing;
     this.rig.rightLeg.rotation.x = -swing;
     this.rig.leftArm.rotation.x = -swing * 0.8;
     this.rig.rightArm.rotation.x = swing * 0.8;
     this.rig.coatTail.rotation.x = 0.12 + (isMoving ? Math.abs(Math.sin(this.walkPhase)) * 0.25 + (isSprinting ? 0.2 : 0.05) : 0);
+
+    // Smooth sprint FOV boost (58° -> 63°)
+    const targetFov = isSprinting ? 63 : 58;
+    if (Math.abs(this.camera.fov - targetFov) > 0.05) {
+      this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 8);
+      this.camera.updateProjectionMatrix();
+    }
 
     // Update third-person orbit camera
     const effectiveDist = zone === 'akihabara' ? this.camDist : Math.min(this.camDist, 4.4);

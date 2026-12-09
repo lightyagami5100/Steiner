@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { disableOutline } from './AnimeMaterials';
+import { loadWorldTexture } from './AssetTextures';
 
 export interface LightEmitter {
   light: THREE.PointLight;
@@ -14,6 +16,8 @@ export class DayNightSystem {
     uTopColor: { value: THREE.Color };
     uHorizonColor: { value: THREE.Color };
     uSunDir: { value: THREE.Vector3 };
+    uSkyTex: { value: THREE.Texture };
+    uCloudMix: { value: number };
   };
   private streetLights: LightEmitter[] = [];
   private fog: THREE.FogExp2;
@@ -39,19 +43,24 @@ export class DayNightSystem {
     scene.add(this.sunLight);
     scene.add(this.sunLight.target);
 
+    const cloudTex = loadWorldTexture('tex_sky_clouds.jpg', { repeatX: 2, repeatY: 1 });
     this.skyUniforms = {
       uTopColor: { value: new THREE.Color('#2c6fb8') },
       uHorizonColor: { value: new THREE.Color('#f4e2c2') },
-      uSunDir: { value: new THREE.Vector3(0.4, 0.7, 0.3) }
+      uSunDir: { value: new THREE.Vector3(0.4, 0.7, 0.3) },
+      uSkyTex: { value: cloudTex },
+      uCloudMix: { value: 0.72 }
     };
 
-    const skyMat = new THREE.ShaderMaterial({
+    const skyMat = disableOutline(new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
       uniforms: this.skyUniforms,
       vertexShader: `
         varying vec3 vWorldPos;
+        varying vec2 vUv;
         void main() {
+          vUv = uv;
           vec4 wp = modelMatrix * vec4(position, 1.0);
           vWorldPos = wp.xyz;
           gl_Position = projectionMatrix * viewMatrix * wp;
@@ -61,18 +70,25 @@ export class DayNightSystem {
         uniform vec3 uTopColor;
         uniform vec3 uHorizonColor;
         uniform vec3 uSunDir;
+        uniform sampler2D uSkyTex;
+        uniform float uCloudMix;
         varying vec3 vWorldPos;
+        varying vec2 vUv;
         void main() {
           vec3 dir = normalize(vWorldPos);
           float h = clamp(dir.y * 1.15, 0.0, 1.0);
-          vec3 col = mix(uHorizonColor, uTopColor, pow(h, 0.65));
+          vec3 baseSky = mix(uHorizonColor, uTopColor, pow(h, 0.65));
+          vec3 paintedClouds = texture2D(uSkyTex, vec2(vUv.x * 2.0, clamp(vUv.y * 1.1, 0.05, 0.95))).rgb;
+          vec3 tintedClouds = paintedClouds * mix(vec3(1.0), uHorizonColor * 1.15, 0.45);
+          float cloudBand = smoothstep(0.02, 0.22, dir.y) * (1.0 - smoothstep(0.55, 0.92, dir.y));
+          vec3 col = mix(baseSky, tintedClouds, cloudBand * uCloudMix);
           float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
           col += vec3(1.0, 0.85, 0.55) * pow(sunDot, 28.0) * 0.65;
           col += vec3(1.0, 0.96, 0.85) * smoothstep(0.997, 0.9995, sunDot);
           gl_FragColor = vec4(col, 1.0);
         }
       `
-    });
+    }));
     this.skyMesh = new THREE.Mesh(new THREE.SphereGeometry(280, 24, 16), skyMat);
     scene.add(this.skyMesh);
   }
@@ -109,23 +125,24 @@ export class DayNightSystem {
     this.skyUniforms.uSunDir.value.set(azimuthX, sunY, sunZ).normalize();
 
     const isDay = hour >= 6 && hour < 19;
-    let topHex = '#2a6bb8';
-    let horHex = '#f5e2c4';
-    let fogHex = '#ecdec8';
-    let fogDensity = 0.0042;
+    let topHex = '#5686b8';
+    let horHex = '#f5ead6';
+    let fogHex = '#ebe2d0';
+    let fogDensity = 0.0044;
     let sunIntensity = 2.05;
-    let hemiIntensity = 0.95;
+    let hemiIntensity = 0.98;
     let neonFactor = 0.08;
 
-    if (hour >= 16.8 && hour < 19.3) {
-      // Iconic Steins;Gate golden-crimson Tokyo summer dusk
-      const t = (hour - 16.8) / 2.5;
-      topHex = t < 0.5 ? '#354580' : '#181c3f';
-      horHex = t < 0.5 ? '#f2854b' : '#b8494c';
-      fogHex = t < 0.5 ? '#e0895c' : '#53354a';
-      fogDensity = 0.005;
-      sunIntensity = Math.max(0.35, 1.8 * (1 - t));
-      hemiIntensity = 0.65;
+    if (hour >= 16.5 && hour < 19.3) {
+      // Iconic Steins;Gate warm amber-sepia summer sunset (matches Reference Image 2)
+      const t = (hour - 16.5) / 2.8;
+      topHex = t < 0.5 ? '#5c4b6e' : '#241f3b';
+      horHex = t < 0.5 ? '#f09c60' : '#c25b4e';
+      fogHex = t < 0.5 ? '#e39e6d' : '#5c3c48';
+      fogDensity = 0.0048;
+      sunIntensity = Math.max(0.45, 1.85 * (1 - t * 0.85));
+      this.sunLight.color.set('#ffbd80');
+      hemiIntensity = 0.72;
       neonFactor = Math.min(1, t * 1.2);
     } else if (hour >= 19.3 || hour < 5.5) {
       // Neon Akihabara night
@@ -140,19 +157,20 @@ export class DayNightSystem {
     } else if (hour >= 5.5 && hour < 7.5) {
       // Early summer morning
       const t = (hour - 5.5) / 2.0;
-      topHex = '#295799';
-      horHex = '#f4c7a4';
-      fogHex = '#ebd1be';
-      sunIntensity = 0.7 + t * 1.2;
-      hemiIntensity = 0.6 + t * 0.3;
+      topHex = '#4874a8';
+      horHex = '#f4d3b4';
+      fogHex = '#ebd8c8';
+      sunIntensity = 0.75 + t * 1.2;
+      hemiIntensity = 0.65 + t * 0.3;
       neonFactor = Math.max(0.1, 1 - t);
     } else {
       // High summer sun-bleached Akihabara noon
-      this.sunLight.color.set('#fff3d9');
+      this.sunLight.color.set('#fff4dc');
     }
 
     this.skyUniforms.uTopColor.value.set(topHex);
     this.skyUniforms.uHorizonColor.value.set(horHex);
+    this.skyUniforms.uCloudMix.value = hour >= 19.3 || hour < 5.5 ? 0.12 : 0.72;
     this.fog.color.set(fogHex);
     this.fog.density = fogDensity;
     this.sunLight.intensity = sunIntensity;
@@ -161,7 +179,7 @@ export class DayNightSystem {
     for (const item of this.streetLights) {
       item.light.intensity = neonFactor * item.maxIntensity;
       if (item.emissiveMesh) {
-        const mat = item.emissiveMesh.material as THREE.MeshStandardMaterial;
+        const mat = item.emissiveMesh.material as THREE.MeshToonMaterial | THREE.MeshStandardMaterial;
         mat.emissiveIntensity = 0.25 + neonFactor * 1.65;
       }
     }

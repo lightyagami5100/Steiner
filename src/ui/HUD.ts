@@ -13,6 +13,7 @@ export interface MinimapNpcDot {
 
 export class GameHUD {
   private root: HTMLElement;
+  private dateBadge: HTMLElement;
   private divergenceMeter: DivergenceMeterWidget;
   private metaCard: HTMLElement;
   private sernAlertCard: HTMLElement;
@@ -21,6 +22,7 @@ export class GameHUD {
   private minimapCanvas: HTMLCanvasElement;
   private minimapCtx: CanvasRenderingContext2D;
   private phoneBtnBadge: HTMLElement;
+  private gfxBtn: HTMLButtonElement;
   private toastStack: HTMLElement;
   public sernAlertLevel = 0;
 
@@ -31,6 +33,7 @@ export class GameHUD {
       onOpenMap: () => void;
       onOpenJournal: () => void;
       onDrinkDkPepper: () => void;
+      onToggleGraphics: () => string;
     }
   ) {
     this.root = root;
@@ -38,6 +41,9 @@ export class GameHUD {
 
     const topLeft = document.createElement('div');
     topLeft.className = 'hud-top-left';
+    this.dateBadge = document.createElement('div');
+    this.dateBadge.className = 'sg-date-badge';
+    topLeft.appendChild(this.dateBadge);
     this.divergenceMeter = new DivergenceMeterWidget(topLeft);
 
     this.metaCard = document.createElement('div');
@@ -89,7 +95,16 @@ export class GameHUD {
     dkBtn.title = 'Drink Dk Pepper (Restore Stamina)';
     dkBtn.onclick = () => this.handlers.onDrinkDkPepper();
 
-    btnRow.append(phoneBtn, mapBtn, journalBtn, dkBtn);
+    this.gfxBtn = document.createElement('button');
+    this.gfxBtn.className = 'hud-btn';
+    this.gfxBtn.textContent = '🎨 [G] huke FX';
+    this.gfxBtn.title = 'Toggle White Fox / huke Film Grain & Color Grading';
+    this.gfxBtn.onclick = () => {
+      const style = this.handlers.onToggleGraphics();
+      this.gfxBtn.textContent = style === 'huke_vn' ? '🎨 [G] huke FX' : '🎨 [G] Clean';
+    };
+
+    btnRow.append(phoneBtn, mapBtn, journalBtn, dkBtn, this.gfxBtn);
     topRight.appendChild(btnRow);
     this.root.appendChild(topRight);
 
@@ -110,7 +125,7 @@ export class GameHUD {
     const hint = document.createElement('div');
     hint.className = 'controls-hint';
     hint.innerHTML =
-      '<kbd>WASD</kbd> Move &nbsp; <kbd>Shift</kbd> Sprint &nbsp; <kbd>Space</kbd> Jump &nbsp; <kbd>Mouse</kbd> Look &nbsp; <kbd>E</kbd> Interact &nbsp; <kbd>T</kbd> +2h';
+      '<kbd>WASD</kbd> Move &nbsp; <kbd>Shift</kbd> Sprint &nbsp; <kbd>Space</kbd> Jump &nbsp; <kbd>Mouse</kbd> Look &nbsp; <kbd>E</kbd> Interact &nbsp; <kbd>T</kbd> +2h &nbsp; <kbd>G</kbd> Anime FX';
     bottomCenter.append(this.promptPill, hint);
     this.root.appendChild(bottomCenter);
 
@@ -128,6 +143,9 @@ export class GameHUD {
     gameState.on('emailReceived', () => this.refresh());
     gameState.on('crtChanged', () => this.refresh());
     gameState.on('zoneChanged', () => this.refresh());
+    gameState.on<{ periodChanged: boolean }>('timeChanged', (info) => {
+      if (info.periodChanged) this.refresh();
+    });
     gameState.on('stateLoaded', () => {
       this.divergenceMeter.setDivergence(gameState.getWorldlineConfig().divergence, false);
       this.refresh();
@@ -165,6 +183,12 @@ export class GameHUD {
   }
 
   public refresh(): void {
+    const d = new Date(2010, 6, 28 + gameState.data.dayOffset);
+    const dowNames = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+    const dateStr = `${d.getMonth() + 1}.${String(d.getDate()).padStart(2, '0')}`;
+    const dowStr = `(${dowNames[d.getDay()]})`;
+    this.dateBadge.innerHTML = `<span class="sg-date-num">${dateStr}</span><span class="sg-date-dow">${dowStr}</span>`;
+
     const wl = gameState.getWorldlineConfig();
     const pillClass =
       wl.attractor === 'Steins Gate' ? 'pill-sg' : wl.attractor === 'Beta' ? 'pill-beta' : 'pill-alpha';

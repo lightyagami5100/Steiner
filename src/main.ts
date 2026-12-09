@@ -21,7 +21,8 @@ import { RaiNetMinigame } from './ui/RaiNetMinigame';
 import { WorldMapUI } from './ui/WorldMapUI';
 import { AkihabaraWorld } from './world/AkihabaraWorld';
 import { AmbientLife } from './world/AmbientLife';
-import { createNpcActor, createOkabeRig, NpcActor, updateNpcMarker } from './world/CharacterMeshes';
+import { AtmosphericParticles } from './world/AtmosphericParticles';
+import { createNpcActor, createOkabeRig, NpcActor, updateNpcBillboard, updateNpcMarker } from './world/CharacterMeshes';
 import { InteriorsManager } from './world/Interiors';
 
 interface InteractTarget {
@@ -39,6 +40,7 @@ class SteinsGateGame {
   private world: AkihabaraWorld;
   private interiors: InteriorsManager;
   private ambient: AmbientLife;
+  private particles: AtmosphericParticles;
   private player: PlayerController;
   private npcs = new Map<Exclude<CharacterId, 'okabe'>, NpcActor>();
   private worldlineMgr: WorldlineManager;
@@ -73,6 +75,8 @@ class SteinsGateGame {
     this.interiors = new InteriorsManager(this.scene, this.collision);
     this.ambient = new AmbientLife();
     this.scene.add(this.ambient.group);
+    this.particles = new AtmosphericParticles();
+    this.scene.add(this.particles.group);
 
     const okabeRig = createOkabeRig();
     this.scene.add(okabeRig.group);
@@ -97,7 +101,8 @@ class SteinsGateGame {
         if (!gameState.drinkDkPepper()) {
           gameState.toast('Out of Dk Pepper', 'Buy more at any red Dk Pepper vending machine (¥120).', 'amber');
         }
-      }
+      },
+      onToggleGraphics: () => this.toggleGraphicsStyle()
     });
 
     this.phoneUI = new FlipPhoneUI(document.getElementById('phone-root')!, {
@@ -268,6 +273,16 @@ class SteinsGateGame {
     this.syncModalState();
   }
 
+  private toggleGraphicsStyle(): string {
+    const next = this.renderer.toggleGraphicsStyle();
+    gameState.toast(
+      'Graphics Style Updated',
+      next === 'huke_vn' ? 'White Fox / huke Anime Film Grading + Grain ON' : 'Clean Cel-Shaded Anime Mode',
+      'teal'
+    );
+    return next;
+  }
+
   private startNpcConversation(charId: Exclude<CharacterId, 'okabe'>): void {
     this.questMgr.onTalkedToCharacter(charId);
     const node = buildCharacterDialogue(
@@ -281,7 +296,8 @@ class SteinsGateGame {
     this.dialogueUI.show(
       node,
       (choice) => this.handleDialogueChoice(choice),
-      () => this.syncModalState()
+      () => this.syncModalState(),
+      charId
     );
     this.syncModalState();
   }
@@ -350,6 +366,7 @@ class SteinsGateGame {
         }
         actor.leftArm.rotation.x = Math.sin(elapsed * 2 + slot.x) * 0.06;
         actor.rightArm.rotation.x = -Math.sin(elapsed * 2 + slot.x) * 0.06;
+        updateNpcBillboard(actor, this.camera.position, elapsed);
 
         let badge: '!' | '?' | '' = '';
         if (
@@ -513,6 +530,10 @@ class SteinsGateGame {
       this.toggleJournal();
       return;
     }
+    if (this.input.consumePress('KeyG')) {
+      this.toggleGraphicsStyle();
+      return;
+    }
 
     if (this.isAnyOverlayOpen()) {
       this.input.clearPresses();
@@ -552,7 +573,7 @@ class SteinsGateGame {
       this.dayNight.update(17.6 * 60, new THREE.Vector3(-5, 0, 10), false);
       this.world.update(elapsed, []);
       this.ambient.update(dt, new THREE.Vector3(0, 0, 0), true, false);
-      this.renderer.render(this.scene, this.camera);
+      this.renderer.render(this.scene, this.camera, elapsed);
       requestAnimationFrame((t) => this.loop(t));
       return;
     }
@@ -578,6 +599,7 @@ class SteinsGateGame {
 
     const isDay = this.dayNight.update(gameState.data.timeMinutes, this.player.position, !isOutdoor);
     audioEngine.updateAmbience(isDay, !isOutdoor);
+    this.particles.update(dt, elapsed, this.player.position, isOutdoor, wl.satelliteCrashed, isDay);
 
     if (isOutdoor) {
       this.world.update(elapsed, gameState.data.collectedScraps);
@@ -609,7 +631,7 @@ class SteinsGateGame {
     this.hud.setPrompt(this.activeInteract?.label ?? null);
     this.hud.updateFrame(this.player.position.x, this.player.position.z, this.player.rotY, npcDots);
 
-    this.renderer.render(this.scene, this.camera);
+    this.renderer.render(this.scene, this.camera, elapsed);
     requestAnimationFrame((t) => this.loop(t));
   }
 

@@ -1,7 +1,15 @@
 import * as THREE from 'three';
+import { createToonMaterial, disableOutline } from '../engine/AnimeMaterials';
 import { CollisionSystem } from '../engine/CollisionSystem';
 import { WorldlineConfig, ZoneId } from '../types/game';
-import { createCrtScreenTexture, createSignMaterial, createWhiteboardTexture } from './ProceduralTextures';
+import {
+  createAcousticCeilingTexture,
+  createCrtScreenTexture,
+  createSaturnCalendarTexture,
+  createSignMaterial,
+  createStonePillarTexture,
+  createWhiteboardTexture
+} from './ProceduralTextures';
 
 export interface InteriorInteractable {
   id: string;
@@ -55,13 +63,13 @@ export class InteriorsManager {
     const g = this.zones[zone];
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(w, d),
-      new THREE.MeshStandardMaterial({ color: floorColor, roughness: 0.85 })
+      disableOutline(createToonMaterial({ color: floorColor, noOutline: true }))
     );
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     g.add(floor);
 
-    const wallMat = new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.82, side: THREE.DoubleSide });
+    const wallMat = disableOutline(createToonMaterial({ color: wallColor, side: THREE.DoubleSide, noOutline: true }));
     const back = new THREE.Mesh(new THREE.PlaneGeometry(w, h), wallMat);
     back.position.set(0, h / 2, -d / 2);
     const left = new THREE.Mesh(new THREE.PlaneGeometry(d, h), wallMat);
@@ -75,10 +83,9 @@ export class InteriorsManager {
     front.rotation.y = Math.PI;
     g.add(back, left, right, front);
 
-    // Exit door visual
     const door = new THREE.Mesh(
       new THREE.BoxGeometry(1.6, 2.3, 0.16),
-      new THREE.MeshStandardMaterial({ color: '#4d3221', roughness: 0.7 })
+      createToonMaterial({ color: '#4d3221' })
     );
     door.position.set(0, 1.15, exitZ + 0.35);
     g.add(door);
@@ -91,7 +98,6 @@ export class InteriorsManager {
     exitLight.rotation.y = Math.PI;
     g.add(exitLight);
 
-    // Overhead warm room light
     const light = new THREE.PointLight('#fff0d6', 2.4, 24);
     light.position.set(0, h - 0.6, 0);
     g.add(light);
@@ -99,13 +105,46 @@ export class InteriorsManager {
 
   private buildLab(collision: CollisionSystem): void {
     collision.clearZone('lab');
-    this.buildRoomShell('lab', 11.4, 3.8, 11.2, '#b89e76', '#d9d0be', 5.2);
+    // Reference Image 1: Muted sage-olive walls (#8a9184) & dark ceiling beams (#262422)
+    this.buildRoomShell('lab', 11.4, 3.8, 11.2, '#a3906e', '#8a9184', 5.2);
     const g = this.zones.lab;
+
+    // Dark ceiling cross-beam framing (Image 1 top edge)
+    const beamMat = createToonMaterial({ color: '#262422' });
+    for (const bz of [-5.3, -1.8, 1.8]) {
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(11.2, 0.32, 0.28), beamMat);
+      beam.position.set(0, 3.65, bz);
+      g.add(beam);
+    }
+
+    // Deep plum-purple pleated curtain on the left wall (Image 1) + warm anime sunbeams
+    const curtainMat = createToonMaterial({ color: '#473345' });
+    for (let i = 0; i < 6; i++) {
+      const fold = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 3.5, 8), curtainMat);
+      fold.position.set(-5.55, 1.75, -4.4 + i * 0.42);
+      g.add(fold);
+    }
+    const sunbeam = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.2, 3.4),
+      disableOutline(
+        new THREE.MeshBasicMaterial({
+          color: '#ffe4ad',
+          transparent: true,
+          opacity: 0.08,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        })
+      )
+    );
+    sunbeam.position.set(-3.2, 1.6, -2.8);
+    sunbeam.rotation.y = Math.PI / 3;
+    sunbeam.rotation.z = -0.35;
+    g.add(sunbeam);
 
     // Central table + PhoneWave (name subject to change)
     const table = new THREE.Mesh(
       new THREE.BoxGeometry(2.4, 0.78, 1.4),
-      new THREE.MeshStandardMaterial({ color: '#5c422c', roughness: 0.75 })
+      createToonMaterial({ color: '#5c422c' })
     );
     table.position.set(0, 0.39, -0.6);
     g.add(table);
@@ -113,12 +152,12 @@ export class InteriorsManager {
 
     const microwave = new THREE.Mesh(
       new THREE.BoxGeometry(0.85, 0.55, 0.6),
-      new THREE.MeshStandardMaterial({ color: '#e6e8ec', roughness: 0.4 })
+      createToonMaterial({ color: '#e6e8ec' })
     );
     microwave.position.set(0, 1.06, -0.6);
     const mwWindow = new THREE.Mesh(
       new THREE.PlaneGeometry(0.45, 0.34),
-      new THREE.MeshStandardMaterial({ color: '#1b3d2b', emissive: '#3cff88', emissiveIntensity: 0.85 })
+      createToonMaterial({ color: '#1b3d2b', emissive: '#3cff88', emissiveIntensity: 0.85, noOutline: true })
     );
     mwWindow.position.set(-0.1, 1.06, -0.29);
     g.add(microwave, mwWindow);
@@ -136,14 +175,15 @@ export class InteriorsManager {
       label: 'Use PhoneWave (name subject to change)'
     });
 
-    // Green Sofa (rest / advance time)
-    const sofa = new THREE.Mesh(
-      new THREE.BoxGeometry(2.3, 0.75, 1.0),
-      new THREE.MeshStandardMaterial({ color: '#3b7352', roughness: 0.8 })
-    );
-    sofa.position.set(-3.4, 0.38, 1.2);
-    sofa.rotation.y = Math.PI / 2;
-    g.add(sofa);
+    // Rounded sage-green Sofa (rest / advance time) (Image 1)
+    const sofaMat = createToonMaterial({ color: '#5b6857' });
+    const sofaBase = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.48, 0.96), sofaMat);
+    sofaBase.position.set(-3.4, 0.24, 1.2);
+    sofaBase.rotation.y = Math.PI / 2;
+    const sofaBack = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 1.85, 4, 8), sofaMat);
+    sofaBack.rotation.x = Math.PI / 2;
+    sofaBack.position.set(-3.75, 0.68, 1.2);
+    g.add(sofaBase, sofaBack);
     collision.addBox('lab', -3.4, 1.2, 1.1, 2.4);
     this.interactables.push({
       id: 'lab_sofa',
@@ -154,10 +194,40 @@ export class InteriorsManager {
       label: 'Rest on Lab Sofa (+2 Hours & Restore Stamina)'
     });
 
+    // Hanging rocket/cone Future Gadget on triangular wire hook (Image 1 center back wall)
+    const coneGadget = new THREE.Mesh(
+      new THREE.ConeGeometry(0.26, 0.72, 10),
+      createToonMaterial({ color: '#8f7d64' })
+    );
+    coneGadget.position.set(-2.5, 2.05, -5.36);
+    const coneRing = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.32, 0.08, 12),
+      createToonMaterial({ color: '#6b5c47' })
+    );
+    coneRing.position.set(-2.5, 1.72, -5.36);
+    g.add(coneGadget, coneRing);
+
+    // "Newp..." Saturn astronomy wall calendar on back wall (Image 1)
+    const saturnCalendar = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.15, 1.58),
+      createToonMaterial({ map: createSaturnCalendarTexture(), color: '#ffffff', noOutline: true })
+    );
+    saturnCalendar.position.set(-1.1, 1.75, -5.54);
+    g.add(saturnCalendar);
+
+    // Round wall clock on back wall (Image 1)
+    const clock = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.36, 0.36, 0.08, 18),
+      createToonMaterial({ color: '#d8dad0' })
+    );
+    clock.rotation.x = Math.PI / 2;
+    clock.position.set(0.1, 2.8, -5.52);
+    g.add(clock);
+
     // Daru's Dual-Monitor Desk + IBN 5100 spot
     const daruDesk = new THREE.Mesh(
       new THREE.BoxGeometry(1.4, 0.78, 2.2),
-      new THREE.MeshStandardMaterial({ color: '#393e47', roughness: 0.7 })
+      createToonMaterial({ color: '#393e47' })
     );
     daruDesk.position.set(4.1, 0.39, 1.5);
     g.add(daruDesk);
@@ -166,17 +236,16 @@ export class InteriorsManager {
     for (const mz of [1.0, 2.0]) {
       const mon = new THREE.Mesh(
         new THREE.BoxGeometry(0.12, 0.55, 0.75),
-        new THREE.MeshStandardMaterial({ color: '#1a2333', emissive: '#3aa8ff', emissiveIntensity: 0.75 })
+        createToonMaterial({ color: '#1a2333', emissive: '#3aa8ff', emissiveIntensity: 0.75 })
       );
       mon.position.set(4.3, 1.08, mz);
       g.add(mon);
     }
 
-    // IBN 5100 in Lab (appears once retrieved from shrine)
     this.labIbnMesh = new THREE.Group();
     const ibnBody = new THREE.Mesh(
       new THREE.BoxGeometry(0.65, 0.42, 0.55),
-      new THREE.MeshStandardMaterial({ color: '#e6dfd0', emissive: '#ff8e36', emissiveIntensity: 0.35 })
+      createToonMaterial({ color: '#e6dfd0', emissive: '#ff8e36', emissiveIntensity: 0.35 })
     );
     ibnBody.position.set(3.9, 0.99, 0.55);
     this.labIbnMesh.add(ibnBody);
@@ -194,7 +263,7 @@ export class InteriorsManager {
     // Kurisu's Time Leap Machine Bench (North-East corner)
     const leapBench = new THREE.Mesh(
       new THREE.BoxGeometry(1.8, 0.78, 1.2),
-      new THREE.MeshStandardMaterial({ color: '#4c525e', roughness: 0.7 })
+      createToonMaterial({ color: '#4c525e' })
     );
     leapBench.position.set(2.4, 0.39, -3.4);
     g.add(leapBench);
@@ -203,7 +272,7 @@ export class InteriorsManager {
     this.timeLeapMesh = new THREE.Group();
     const headset = new THREE.Mesh(
       new THREE.TorusGeometry(0.28, 0.08, 8, 18),
-      new THREE.MeshStandardMaterial({ color: '#ff7a1a', emissive: '#ff6a00', emissiveIntensity: 0.9 })
+      createToonMaterial({ color: '#ff7a1a', emissive: '#ff6a00', emissiveIntensity: 0.9 })
     );
     headset.rotation.x = Math.PI / 2;
     headset.position.set(2.4, 0.92, -3.4);
@@ -219,18 +288,18 @@ export class InteriorsManager {
       label: 'Activate Time Leap Machine'
     });
 
-    // Whiteboard on North Wall
+    // Whiteboard on North-East Wall (Image 1)
     const wb = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.4, 1.7),
-      new THREE.MeshStandardMaterial({ map: createWhiteboardTexture(), roughness: 0.45 })
+      new THREE.PlaneGeometry(3.2, 1.7),
+      createToonMaterial({ map: createWhiteboardTexture(), color: '#ffffff', noOutline: true })
     );
-    wb.position.set(-1.5, 1.9, -5.52);
+    wb.position.set(2.2, 1.95, -5.52);
     g.add(wb);
 
     // Future Gadget Display Shelf (North-West corner)
     const shelf = new THREE.Mesh(
       new THREE.BoxGeometry(2.2, 1.8, 0.6),
-      new THREE.MeshStandardMaterial({ color: '#5c4632', roughness: 0.8 })
+      createToonMaterial({ color: '#5c4632' })
     );
     shelf.position.set(-4.0, 0.9, -4.6);
     g.add(shelf);
@@ -240,10 +309,10 @@ export class InteriorsManager {
     for (let i = 0; i < 8; i++) {
       const item = new THREE.Mesh(
         new THREE.BoxGeometry(0.28, 0.28, 0.28),
-        new THREE.MeshStandardMaterial({ color: colors[i], emissive: colors[i], emissiveIntensity: 0.4 })
+        createToonMaterial({ color: colors[i], emissive: colors[i], emissiveIntensity: 0.35 })
       );
       item.position.set(-4.75 + (i % 4) * 0.5, i < 4 ? 1.35 : 0.78, -4.45);
-      item.visible = i === 7; // FG-08 starts present
+      item.visible = i === 7;
       g.add(item);
       this.gadgetShelfItems.push(item);
     }
@@ -251,15 +320,15 @@ export class InteriorsManager {
 
   private buildBraunWorkshop(collision: CollisionSystem): void {
     collision.clearZone('braun');
-    this.buildRoomShell('braun', 9.8, 3.6, 10.2, '#695b4e', '#9e9284', 4.7);
+    this.buildRoomShell('braun', 9.8, 3.6, 10.2, '#695b4e', '#8f8477', 4.7);
     const g = this.zones.braun;
 
-    // Stacks of vintage CRT TVs
-    const crtCaseMat = new THREE.MeshStandardMaterial({ color: '#2b2824', roughness: 0.7 });
-    const crtGlowMat = new THREE.MeshStandardMaterial({
+    const crtCaseMat = createToonMaterial({ color: '#2b2824' });
+    const crtGlowMat = createToonMaterial({
       color: '#6ec8d6',
       emissive: '#3aa8bd',
-      emissiveIntensity: 0.45
+      emissiveIntensity: 0.45,
+      noOutline: true
     });
     for (const [cx, cy, cz] of [
       [-3.5, 0.5, -3.5],
@@ -275,10 +344,9 @@ export class InteriorsManager {
     }
     collision.addBox('braun', -2.9, -3.5, 2.6, 1.2);
 
-    // THE Iconic 42" CRT Television
     const crtStand = new THREE.Mesh(
       new THREE.BoxGeometry(2.1, 0.7, 1.2),
-      new THREE.MeshStandardMaterial({ color: '#38322c', roughness: 0.75 })
+      createToonMaterial({ color: '#38322c' })
     );
     crtStand.position.set(2.6, 0.35, -3.0);
     g.add(crtStand);
@@ -286,7 +354,7 @@ export class InteriorsManager {
 
     const crt42Body = new THREE.Mesh(
       new THREE.BoxGeometry(1.9, 1.35, 1.05),
-      new THREE.MeshStandardMaterial({ color: '#1c1e24', roughness: 0.55 })
+      createToonMaterial({ color: '#1c1e24' })
     );
     crt42Body.position.set(2.6, 1.38, -3.0);
     g.add(crt42Body);
@@ -295,11 +363,13 @@ export class InteriorsManager {
     this.crt42OffTex = createCrtScreenTexture(false);
     this.crt42ScreenMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(1.55, 1.05),
-      new THREE.MeshStandardMaterial({
+      createToonMaterial({
         map: this.crt42OnTex,
+        color: '#ffffff',
         emissiveMap: this.crt42OnTex,
-        emissive: new THREE.Color('#ffffff'),
-        emissiveIntensity: 0.9
+        emissive: '#ffffff',
+        emissiveIntensity: 0.9,
+        noOutline: true
       })
     );
     this.crt42ScreenMesh.position.set(2.6, 1.38, -2.46);
@@ -317,11 +387,38 @@ export class InteriorsManager {
 
   private buildRadioKaikan8F(collision: CollisionSystem): void {
     collision.clearZone('radio_kaikan');
-    this.buildRoomShell('radio_kaikan', 13.4, 4.4, 14.4, '#4e545e', '#c9c4b8', 6.8);
+    this.buildRoomShell('radio_kaikan', 13.4, 4.4, 14.4, '#4e545e', '#b5b2a8', 6.8);
     const g = this.zones.radio_kaikan;
 
+    // Reference Image 3: Illuminated acoustic grid ceiling
+    const ceiling = new THREE.Mesh(
+      new THREE.PlaneGeometry(13.4, 14.4),
+      disableOutline(
+        createToonMaterial({
+          map: createAcousticCeilingTexture(),
+          color: '#ffffff',
+          emissive: '#d8e0d5',
+          emissiveMap: createAcousticCeilingTexture(),
+          emissiveIntensity: 0.25,
+          noOutline: true
+        })
+      )
+    );
+    ceiling.rotation.x = Math.PI / 2;
+    ceiling.position.set(0, 4.35, 0);
+    g.add(ceiling);
+
+    // Reference Image 3: Textured stone pillar
+    const pillar = new THREE.Mesh(
+      new THREE.BoxGeometry(1.55, 4.4, 1.55),
+      createToonMaterial({ map: createStonePillarTexture(), color: '#ffffff' })
+    );
+    pillar.position.set(-4.3, 2.2, -2.5);
+    g.add(pillar);
+    collision.addBox('radio_kaikan', -4.3, -2.5, 1.65, 1.65);
+
     // Conference seating rows
-    const chairMat = new THREE.MeshStandardMaterial({ color: '#3b4e73', roughness: 0.7 });
+    const chairMat = createToonMaterial({ color: '#3b4e73' });
     for (const cx of [-3.4, -1.6, 1.6, 3.4]) {
       for (const cz of [0.8, 2.6]) {
         const seat = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.75, 0.7), chairMat);
@@ -335,7 +432,7 @@ export class InteriorsManager {
     this.rkPodiumMesh = new THREE.Group();
     const podium = new THREE.Mesh(
       new THREE.BoxGeometry(1.8, 1.15, 0.9),
-      new THREE.MeshStandardMaterial({ color: '#423026', roughness: 0.7 })
+      createToonMaterial({ color: '#423026' })
     );
     podium.position.set(0, 0.58, -4.5);
     const banner = new THREE.Mesh(
@@ -350,13 +447,13 @@ export class InteriorsManager {
     this.rkSatelliteMesh = new THREE.Group();
     const hull = new THREE.Mesh(
       new THREE.CylinderGeometry(1.9, 2.5, 4.5, 8),
-      new THREE.MeshStandardMaterial({ color: '#485466', metalness: 0.6, roughness: 0.4 })
+      createToonMaterial({ color: '#485466' })
     );
     hull.rotation.z = 0.7;
     hull.position.set(1.8, 1.8, -4.4);
     const glow = new THREE.Mesh(
       new THREE.TorusGeometry(2.0, 0.18, 8, 18),
-      new THREE.MeshStandardMaterial({ color: '#4fe0ff', emissive: '#1ab8ff', emissiveIntensity: 1.5 })
+      createToonMaterial({ color: '#4fe0ff', emissive: '#1ab8ff', emissiveIntensity: 1.4, noOutline: true })
     );
     glow.position.set(1.2, 2.0, -4.2);
     glow.rotation.z = 0.7;
@@ -378,10 +475,9 @@ export class InteriorsManager {
     this.buildRoomShell('mayqueen', 11.4, 3.8, 12.2, '#f2d9e6', '#faeef5', 5.6);
     const g = this.zones.mayqueen;
 
-    // Maid Cafe Counter at North
     const counter = new THREE.Mesh(
       new THREE.BoxGeometry(6.8, 1.05, 1.2),
-      new THREE.MeshStandardMaterial({ color: '#ff8cc6', roughness: 0.5 })
+      createToonMaterial({ color: '#ff8cc6' })
     );
     counter.position.set(0, 0.52, -4.2);
     g.add(counter);
@@ -394,10 +490,9 @@ export class InteriorsManager {
     menu.position.set(0, 2.4, -6.0);
     g.add(menu);
 
-    // RaiNet Access Battlers Duel Table
     const duelTable = new THREE.Mesh(
       new THREE.BoxGeometry(1.6, 0.78, 1.6),
-      new THREE.MeshStandardMaterial({ color: '#1b2742', roughness: 0.45 })
+      createToonMaterial({ color: '#1b2742' })
     );
     duelTable.position.set(-2.8, 0.39, 2.2);
     const board = new THREE.Mesh(
@@ -418,10 +513,9 @@ export class InteriorsManager {
       label: 'Play RaiNet Access Battlers Duel'
     });
 
-    // Dining Table East
     const tableE = new THREE.Mesh(
       new THREE.BoxGeometry(1.5, 0.75, 1.5),
-      new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.6 })
+      createToonMaterial({ color: '#ffffff' })
     );
     tableE.position.set(2.8, 0.38, -1.8);
     g.add(tableE);
@@ -430,7 +524,7 @@ export class InteriorsManager {
 
   public syncState(wl: WorldlineConfig, crt42On: boolean, craftedGadgets: number[], chapter: number): void {
     const tex = crt42On ? this.crt42OnTex : this.crt42OffTex;
-    const mat = this.crt42ScreenMesh.material as THREE.MeshStandardMaterial;
+    const mat = this.crt42ScreenMesh.material as THREE.MeshToonMaterial;
     mat.map = tex;
     mat.emissiveMap = tex;
     mat.emissiveIntensity = crt42On ? 0.95 : 0.12;
@@ -454,4 +548,3 @@ export class InteriorsManager {
     });
   }
 }
-
