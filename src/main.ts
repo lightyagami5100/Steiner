@@ -27,6 +27,7 @@ import { AkihabaraWorld } from './world/AkihabaraWorld';
 import { AmbientLife } from './world/AmbientLife';
 import { AtmosphericParticles } from './world/AtmosphericParticles';
 import { createNpcActor, createOkabeRig, NpcActor, updateNpcBark } from './world/CharacterMeshes';
+import { createMountainBike } from './world/VehicleModels';
 import { InteriorsManager } from './world/Interiors';
 
 interface InteractTarget {
@@ -67,6 +68,8 @@ class SteinsGateGame {
   private activeInteract: InteractTarget | null = null;
   private titleOrbitAngle = 0;
   private photoMode = false;
+  private parkedBikeGroup: THREE.Group;
+  private bikePos = new THREE.Vector3(-65.1, 0, -45.8);
 
   constructor() {
     const canvasWrap = document.getElementById('game-canvas-wrap')!;
@@ -92,6 +95,11 @@ class SteinsGateGame {
     this.scene.add(okabeRig.group);
     this.player = new PlayerController(okabeRig, this.camera, this.input, this.collision);
     this.npcAI = new NpcBehaviorSystem(this.collision);
+
+    this.parkedBikeGroup = createMountainBike();
+    this.parkedBikeGroup.position.copy(this.bikePos);
+    this.parkedBikeGroup.rotation.y = 0.4;
+    this.world.group.add(this.parkedBikeGroup);
 
     (Object.keys(CHARACTERS) as Array<Exclude<CharacterId, 'okabe'>>).forEach((cid) => {
       const actor = createNpcActor(cid);
@@ -269,12 +277,32 @@ class SteinsGateGame {
   }
 
   private enterZone(zone: ZoneId, x: number, z: number, rotY: number): void {
+    if (zone !== 'akihabara' && this.player.isRidingBike) {
+      this.dismountBike();
+    }
     gameState.setZone(zone, x, z, rotY);
     this.world.group.visible = zone === 'akihabara';
     this.interiors.setActiveZone(zone);
     this.player.teleport(x, z, rotY);
     this.questMgr.onZoneEntered(zone);
     this.worldlineMgr.syncVisuals();
+  }
+
+  private mountBike(): void {
+    this.player.setRidingBike(true);
+    this.parkedBikeGroup.visible = false;
+    audioEngine.playBikeBell();
+    gameState.toast('Riding Suzuha’s MTB', 'Fast cruise across Akihabara! Press [F] for Bell, [E] to Dismount.', 'teal');
+  }
+
+  private dismountBike(): void {
+    if (!this.player.isRidingBike) return;
+    this.player.setRidingBike(false);
+    this.bikePos.set(this.player.position.x + 0.9, 0, this.player.position.z + 0.4);
+    this.parkedBikeGroup.position.copy(this.bikePos);
+    this.parkedBikeGroup.rotation.y = this.player.rotY + 0.35;
+    this.parkedBikeGroup.visible = true;
+    audioEngine.playTone(320, 0.08, 'triangle', 0.12);
   }
 
   private isAnyOverlayOpen(): boolean {
@@ -520,6 +548,7 @@ class SteinsGateGame {
     const curZone = gameState.data.zone;
     const wl = gameState.getWorldlineConfig();
 
+    // 0. If riding Suzuha's bicycle and near a door, dismount; otherwise prioritize doors/NPCs/bike
     // 1. Doors
     for (const door of DOOR_TRIGGERS) {
       if (door.fromZone !== curZone) continue;
@@ -535,6 +564,15 @@ class SteinsGateGame {
             audioEngine.playTone(420, 0.1, 'triangle', 0.12);
             this.enterZone(door.toZone, door.spawnX, door.spawnZ, door.spawnRotY);
           }
+        };
+      }
+    }
+
+    if (curZone === 'akihabara' && !this.player.isRidingBike) {
+      if (Math.hypot(px - this.bikePos.x, pz - this.bikePos.z) <= 2.6) {
+        return {
+          label: 'Ride Suzuha’s Mountain Bike [F Bell]',
+          action: () => this.mountBike()
         };
       }
     }
@@ -719,8 +757,16 @@ class SteinsGateGame {
       gameState.toast('Time Passed (+2h)', `${gameState.getFormattedDateTime()} (${gameState.getTimePeriod()})`, 'amber');
     }
 
-    if (this.input.consumePress('KeyE') && this.activeInteract && !this.photoMode) {
-      this.activeInteract.action();
+    if (this.input.consumePress('KeyF') && this.player.isRidingBike) {
+      audioEngine.playBikeBell();
+    }
+
+    if (this.input.consumePress('KeyE') && !this.photoMode) {
+      if (this.activeInteract) {
+        this.activeInteract.action();
+      } else if (this.player.isRidingBike) {
+        this.dismountBike();
+      }
     }
   }
 
@@ -743,8 +789,9 @@ class SteinsGateGame {
       );
       this.camera.lookAt(12, 8, 52);
       const dn = this.dayNight.update(17.6 * 60, new THREE.Vector3(-5, 0, 10), false);
+      this.renderer.setNightHdri(this.scene, dn.isNight);
       this.world.updateNightGlow(dn.neonFactor);
-      this.world.update(elapsed, dt, []);
+      this.world.update(elapsed, dt, [], this.dayNight.sunDirection);
       this.ambient.update(dt, new THREE.Vector3(0, 0, 0), true, false, false, false, 1);
       this.renderer.render(this.scene, this.camera, elapsed);
       requestAnimationFrame((t) => this.loop(t));
@@ -765,12 +812,16 @@ class SteinsGateGame {
       audioEngine.playThunder();
     }
 
+    const occluders = isOutdoor
+      ? this.world.getCameraOccluders()
+      : this.interiors.getCameraOccluders(curZone);
+
     if (!paused) {
       if (this.photoMode) {
-        this.player.updatePhotoCamera(dt);
+        this.player.updatePhotoCamera(dt, occluders);
       } else {
         gameState.advanceTime(dt * 0.65);
-        const moveRes = this.player.update(dt, curZone, gameState.data.stamina, gameState.data.maxStamina);
+        const moveRes = this.player.update(dt, curZone, gameState.data.stamina, gameState.data.maxStamina, occluders);
         gameState.data.stamina = moveRes.stamina;
         gameState.data.playerPos = {
           x: this.player.position.x,
@@ -793,12 +844,13 @@ class SteinsGateGame {
       }
     }
 
-    const { isDay, neonFactor } = this.dayNight.update(
+    const { isDay, neonFactor, isNight } = this.dayNight.update(
       gameState.data.timeMinutes,
       this.player.position,
       !isOutdoor,
       weatherState
     );
+    this.renderer.setNightHdri(this.scene, isNight && isOutdoor);
     audioEngine.updateAmbience(isDay, !isOutdoor, weatherState.rainIntensity);
     this.hud.setWeather(weatherState.current);
     this.particles.update(
@@ -820,7 +872,7 @@ class SteinsGateGame {
         this.hud.getOutdoorBeaconPos(),
         gameState.data.customWaypoint
       );
-      this.world.update(elapsed, dt, gameState.data.collectedScraps);
+      this.world.update(elapsed, dt, gameState.data.collectedScraps, this.dayNight.sunDirection);
     }
 
     const isRaining = weatherState.rainIntensity > 0.38;
@@ -875,6 +927,12 @@ class SteinsGateGame {
 
     if (!paused) {
       this.activeInteract = this.photoMode ? null : this.findClosestInteraction();
+      if (!this.activeInteract && this.player.isRidingBike && !this.photoMode) {
+        this.activeInteract = {
+          label: 'Dismount Suzuha’s Bike [E] • Bell [F]',
+          action: () => this.dismountBike()
+        };
+      }
       this.hud.setPrompt(this.activeInteract?.label ?? null);
       this.hud.updateFrame(
         this.player.position.x,

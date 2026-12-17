@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createToonMaterial, disableOutline } from '../engine/AnimeMaterials';
 import { SignalLightState } from './PropModels';
 import { createUmbrella } from './PropModels';
-import { createJdmCoupe, createJRTrain, createKeiVan, createTokyoTaxi, VehicleRig } from './VehicleModels';
+import { createCityBus, createJdmCoupe, createJRTrain, createKeiVan, createTokyoTaxi, VehicleRig } from './VehicleModels';
 
 interface MovingVehicle {
   rig: VehicleRig;
@@ -121,7 +121,7 @@ export class AmbientLife {
       axis: 'ns' | 'ew';
     }> = [
       { rig: createTokyoTaxi(), path: northboundPath, seg: 0, t: 0.2, speed: 10.5, axis: 'ns' },
-      { rig: createKeiVan(), path: northboundPath, seg: 2, t: 0.4, speed: 9.2, axis: 'ns' },
+      { rig: createCityBus(), path: northboundPath, seg: 2, t: 0.35, speed: 8.6, axis: 'ns' },
       { rig: createJdmCoupe('#d1343e'), path: southboundPath, seg: 1, t: 0.5, speed: 12.8, axis: 'ns' },
       { rig: createTokyoTaxi(), path: southboundPath, seg: 3, t: 0.1, speed: 10.2, axis: 'ns' },
       { rig: createJdmCoupe('#264e86'), path: crossEastPath, seg: 0, t: 0.6, speed: 11.4, axis: 'ew' },

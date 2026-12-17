@@ -57,6 +57,19 @@ export function loadPbrMaps(
   return suite;
 }
 
+export function loadPolyHavenPbr(
+  assetId: string,
+  opts: { repeatX?: number; repeatY?: number } = {}
+): PbrMapSuite {
+  const rx = opts.repeatX ?? 1;
+  const ry = opts.repeatY ?? 1;
+  return {
+    map: loadCached(`/assets/textures/polyhaven/${assetId}/diff.jpg`, true, rx, ry),
+    normalMap: loadCached(`/assets/textures/polyhaven/${assetId}/nor_gl.jpg`, false, rx, ry),
+    roughnessMap: loadCached(`/assets/textures/polyhaven/${assetId}/rough.jpg`, false, rx, ry)
+  };
+}
+
 export function loadWaterNormalMap(repeatX = 12, repeatY = 3): THREE.Texture {
   return loadCached('/assets/textures/pbr/water_normal.png', false, repeatX, repeatY);
 }

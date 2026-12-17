@@ -11,6 +11,7 @@ import {
   updateNpcBark,
   updateNpcMarker
 } from '../world/CharacterMeshes';
+import { animateVrmCharacter } from '../world/VrmCharacterManager';
 import { MinimapNpcDot } from '../ui/HUD';
 
 interface NpcRuntime {
@@ -294,16 +295,31 @@ export class NpcBehaviorSystem {
       actor.group.rotation.y = st.rotY;
 
       const idleStyle = this.pickIdleStyle(cid, distPlayer, isOutdoor, isRaining);
-      animateHumanoid(
-        actor.joints,
-        st.walkPhase,
-        isMoving,
-        false,
-        true,
-        elapsed + slot.x * 0.2,
-        idleStyle,
-        isOutdoor && isRaining
-      );
+      if (actor.vrm) {
+        animateVrmCharacter(
+          actor.vrm,
+          dt,
+          st.walkPhase,
+          isMoving,
+          false,
+          true,
+          elapsed + slot.x * 0.2,
+          idleStyle,
+          isOutdoor && isRaining,
+          false
+        );
+      } else {
+        animateHumanoid(
+          actor.joints,
+          st.walkPhase,
+          isMoving,
+          false,
+          true,
+          elapsed + slot.x * 0.2,
+          idleStyle,
+          isOutdoor && isRaining
+        );
+      }
 
       // Ambient overhead speech barks when walking nearby
       st.barkCooldown = Math.max(0, st.barkCooldown - dt);

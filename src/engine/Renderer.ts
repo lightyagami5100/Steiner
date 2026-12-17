@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Pass } from 'three/examples/jsm/postprocessing/Pass.js';
@@ -8,7 +9,15 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from 'three-mesh-bvh';
 import { GameSettings } from '../types/game';
+
+// Register global three-mesh-bvh acceleration for fast third-person camera & world raycasting
+(THREE.BufferGeometry.prototype as THREE.BufferGeometry & { computeBoundsTree: typeof computeBoundsTree }).computeBoundsTree =
+  computeBoundsTree;
+(THREE.BufferGeometry.prototype as THREE.BufferGeometry & { disposeBoundsTree: typeof disposeBoundsTree }).disposeBoundsTree =
+  disposeBoundsTree;
+THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
 export type GraphicsStyle = 'huke_vn' | 'clean_anime';
 
@@ -95,6 +104,9 @@ export class GameRenderer {
   private smaaPass: SMAAPass | null = null;
   private pmremGenerator: THREE.PMREMGenerator;
   private envInitialized = false;
+  private sunsetEnv: THREE.Texture | null = null;
+  private nightEnv: THREE.Texture | null = null;
+  private activeNightEnv = false;
   private renderScale = 1.0;
   private pendingSettings: GameSettings | null = null;
   public style: GraphicsStyle = 'clean_anime';
@@ -120,6 +132,7 @@ export class GameRenderer {
       defaultKeepAlive: true
     });
     this.pmremGenerator = new THREE.PMREMGenerator(this.renderer);
+    this.pmremGenerator.compileEquirectangularShader();
 
     container.appendChild(this.renderer.domElement);
 
@@ -168,6 +181,16 @@ export class GameRenderer {
     return composer;
   }
 
+  public setNightHdri(scene: THREE.Scene, isNight: boolean): void {
+    if (this.activeNightEnv === isNight) return;
+    this.activeNightEnv = isNight;
+    const chosen = isNight ? this.nightEnv : this.sunsetEnv;
+    if (chosen) {
+      scene.environment = chosen;
+      scene.environmentIntensity = isNight ? 0.42 : 0.65;
+    }
+  }
+
   public applySettings(s: GameSettings): void {
     this.pendingSettings = s;
     this.renderScale = Math.max(0.6, Math.min(1.5, s.renderScale));
@@ -204,6 +227,24 @@ export class GameRenderer {
       const envRT = this.pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
       scene.environment = envRT.texture;
       scene.environmentIntensity = 0.55;
+
+      const rgbe = new RGBELoader();
+      rgbe.load('/assets/hdri/sunset.hdr', (hdr) => {
+        this.sunsetEnv = this.pmremGenerator.fromEquirectangular(hdr).texture;
+        hdr.dispose();
+        if (!this.activeNightEnv) {
+          scene.environment = this.sunsetEnv;
+          scene.environmentIntensity = 0.65;
+        }
+      });
+      rgbe.load('/assets/hdri/night.hdr', (hdr) => {
+        this.nightEnv = this.pmremGenerator.fromEquirectangular(hdr).texture;
+        hdr.dispose();
+        if (this.activeNightEnv) {
+          scene.environment = this.nightEnv;
+          scene.environmentIntensity = 0.42;
+        }
+      });
     }
     const composer = this.ensureComposer(scene, camera);
     if (this.animeShaderPass) {

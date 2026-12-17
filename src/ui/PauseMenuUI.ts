@@ -132,20 +132,18 @@ export class PauseMenuUI {
           <div class="phone-card">
             <strong style="color:#ffd29d">Movement & Exploration</strong>
             <div style="font-size:13px;color:#dce3ef;line-height:1.7;margin-top:6px">
-              • <strong>WASD / Arrows</strong>: Walk around Akihabara & interiors<br/>
-              • <strong>Shift + Move</strong>: Sprint (uses Stamina; restore with Dk Pepper / Omurice / Lab Sofa)<br/>
-              • <strong>Space</strong>: Jump &nbsp; • <strong>Mouse + Scroll</strong>: Camera Orbit & Zoom<br/>
-              • <strong>E</strong>: Enter buildings, talk/gift Lab Mems, shops, Gachapon, CRT & PhoneWave<br/>
-              • <strong>T</strong>: Pass +2 hours &nbsp; • <strong>F9</strong>: Photo Mode + PNG Snapshot
+              • <strong>WASD / Arrows</strong>: Walk / Steer Bicycle<br/>
+              • <strong>Shift + Move</strong>: Sprint / Bike Turbo • <strong>Space</strong>: Jump<br/>
+              • <strong>E</strong>: Enter buildings, ride Suzuha’s Bike, talk/gift Lab Mems, shops, Gachapon, CRT & PhoneWave<br/>
+              • <strong>F</strong>: Ring Bike Bell • <strong>T</strong>: Pass +2 hours • <strong>F9</strong>: Photo Mode + PNG Snapshot
             </div>
           </div>
           <div class="phone-card">
-            <strong style="color:#3de0c8">Steins;Gate Systems & Worldline Tips</strong>
+            <strong style="color:#3de0c8">Steins;Gate Systems & Open-Source Credits</strong>
             <div style="font-size:13px;color:#dce3ef;line-height:1.7;margin-top:6px">
-              • <strong>[P] / Tab</strong>: Flip Phone SG-001 (Inbox, D-Mails, Contacts, Worldline Jumper)<br/>
-              • <strong>[M]</strong>: Interactive Real-World OSM Map (Drag Pan, Wheel Zoom, Click to Pin Waypoint, CAD Blueprints)<br/>
-              • <strong>[J]</strong>: Lab Journal (Quests, Craft Gadgets #1-#8, Upas, Snacks & Lab Mem Affinities)<br/>
-              • <strong>42" CRT TV</strong>: PhoneWave D-Mails & Time Leap require Mr. Braun’s 42" CRT in Workshop 1F to be ON!
+              • <strong>[P]</strong> Flip Phone • <strong>[M]</strong> Real OSM Map + Waypoints • <strong>[J]</strong> Lab Journal<br/>
+              • <strong>Open-Source Stack</strong>: Three.js + Water/Sky + @pixiv/three-vrm (VRoid & Seed-san) + three-mesh-bvh + OpenStreetMap Akihabara GIS<br/>
+              • <strong>CC0 3D & PBR</strong>: Poly Haven (Textures, HDRI Skies & Photogrammetry Models), kayquer City & Vehicle Kits
             </div>
           </div>
         </div>

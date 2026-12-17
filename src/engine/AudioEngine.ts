@@ -239,6 +239,11 @@ export class AudioEngine {
     setTimeout(() => this.playTone(523, 0.14, 'sawtooth', 0.07), 120);
   }
 
+  public playBikeBell(): void {
+    this.playTone(1980, 0.18, 'sine', 0.14);
+    setTimeout(() => this.playTone(2340, 0.24, 'sine', 0.12), 85);
+  }
+
   public playThunder(): void {
     this.playTone(68, 0.9, 'sawtooth', 0.16, 32);
   }

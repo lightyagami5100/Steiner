@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Water } from 'three/examples/jsm/objects/Water.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { STREET_MACHINES } from '../data/akihabaraMap';
 import { SCRAP_SPAWNS } from '../data/gadgets';
@@ -7,11 +8,13 @@ import { createToonMaterial, disableOutline } from '../engine/AnimeMaterials';
 import {
   createDetailNormalMap,
   loadPbrMaps,
+  loadPolyHavenPbr,
   loadWaterNormalMap,
   loadWorldTexture
 } from '../engine/AssetTextures';
 import { CollisionSystem } from '../engine/CollisionSystem';
 import { DayNightSystem } from '../engine/DayNightSystem';
+import { loadNormalizedModel } from '../engine/ModelLoader';
 import { WorldlineConfig } from '../types/game';
 import { BillboardSet, createBuildingFacadeTexture, createSignMaterial } from './ProceduralTextures';
 import {
@@ -26,7 +29,6 @@ import {
   SignalLightState,
   TrafficSignalRig
 } from './PropModels';
-import { createMountainBike } from './VehicleModels';
 
 export interface WorldScrapNode {
   id: string;
@@ -63,8 +65,7 @@ export class AkihabaraWorld {
   public readonly group = new THREE.Group();
   private satelliteGroup!: THREE.Group;
   private shrineIbnMesh!: THREE.Group;
-  private riverMesh!: THREE.Mesh;
-  private waterNormalTex!: THREE.Texture;
+  private waterObjs: Water[] = [];
   private groundMat!: THREE.MeshStandardMaterial;
   private majorRoadMat!: THREE.MeshStandardMaterial;
   private alleyMat!: THREE.MeshStandardMaterial;
@@ -79,6 +80,7 @@ export class AkihabaraWorld {
   private austereBuildingMat!: THREE.MeshStandardMaterial;
   private nightWindowMats: Array<{ mat: THREE.MeshStandardMaterial; maxGlow: number }> = [];
   private trafficSignals: Array<{ rig: TrafficSignalRig; axis: 'ns' | 'ew' }> = [];
+  private cameraOccluders: THREE.Object3D[] = [];
 
   private questBeaconGroup: THREE.Group;
   private customBeaconGroup: THREE.Group;
@@ -99,6 +101,7 @@ export class AkihabaraWorld {
     this.buildYanabayashiShrine(collision, dayNight);
     this.buildUtilityPolesAndSignals(dayNight);
     this.buildStreetProps(collision);
+    this.buildOpenSourceUrbanModels(collision);
     this.buildScrapPickups();
 
     this.questBeaconGroup = this.createObjectiveBeacon('#ffd24d');
@@ -109,6 +112,18 @@ export class AkihabaraWorld {
 
     this.blueprintGroup.visible = false;
     this.group.add(this.blueprintGroup);
+  }
+
+  public getCameraOccluders(): THREE.Object3D[] {
+    return this.cameraOccluders;
+  }
+
+  private registerOccluder(mesh: THREE.Mesh): void {
+    const geo = mesh.geometry as THREE.BufferGeometry & { computeBoundsTree?: () => void };
+    if (!geo.boundsTree && geo.computeBoundsTree) {
+      geo.computeBoundsTree();
+    }
+    this.cameraOccluders.push(mesh);
   }
 
   private createObjectiveBeacon(color: string): THREE.Group {
@@ -149,9 +164,8 @@ export class AkihabaraWorld {
       if (len < 0.3) continue;
       const stripLen = len + width * 0.35;
       const geo = new THREE.PlaneGeometry(width, stripLen);
-      // Scale V UVs cleanly in world meters so road lines & asphalt grain don't stretch
       const uv = geo.attributes.uv;
-      const repeatV = Math.max(0.5, stripLen / 14);
+      const repeatV = Math.max(0.5, stripLen / 12);
       for (let k = 0; k < uv.count; k++) {
         uv.setY(k, uv.getY(k) * repeatV);
       }
@@ -165,15 +179,16 @@ export class AkihabaraWorld {
   }
 
   private buildTerrainAndRealRoads(): void {
-    const sidewalkPbr = loadPbrMaps('akiba_sidewalk', { repeatX: 52, repeatY: 64 });
+    // Real Poly Haven Photogrammetry PBR concrete pavers for Akihabara sidewalks
+    const sidewalkPbr = loadPolyHavenPbr('concrete_pavers_02', { repeatX: 68, repeatY: 84 });
     this.groundMat = disableOutline(
       new THREE.MeshStandardMaterial({
         map: sidewalkPbr.map,
         normalMap: sidewalkPbr.normalMap,
-        normalScale: new THREE.Vector2(0.55, 0.55),
+        normalScale: new THREE.Vector2(0.65, 0.65),
         roughnessMap: sidewalkPbr.roughnessMap,
-        roughness: 0.92,
-        metalness: 0.06
+        roughness: 0.9,
+        metalness: 0.05
       })
     );
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(380, 480), this.groundMat);
@@ -182,20 +197,21 @@ export class AkihabaraWorld {
     ground.receiveShadow = true;
     this.group.add(ground);
 
-    const asphaltPbr = loadPbrMaps('akiba_asphalt', { repeatX: 1, repeatY: 1 });
+    // Real Poly Haven Photogrammetry PBR asphalt roads
+    const asphaltPbr = loadPolyHavenPbr('asphalt_02', { repeatX: 1, repeatY: 1 });
     this.majorRoadMat = disableOutline(
       new THREE.MeshStandardMaterial({
         map: asphaltPbr.map,
         normalMap: asphaltPbr.normalMap,
-        normalScale: new THREE.Vector2(0.6, 0.6),
+        normalScale: new THREE.Vector2(0.7, 0.7),
         roughnessMap: asphaltPbr.roughnessMap,
-        roughness: 0.78,
-        metalness: 0.12
+        roughness: 0.76,
+        metalness: 0.1
       })
     );
     this.alleyMat = disableOutline(
       new THREE.MeshStandardMaterial({
-        color: '#888f99',
+        color: '#b4bcc8',
         map: asphaltPbr.map,
         normalMap: asphaltPbr.normalMap,
         roughnessMap: asphaltPbr.roughnessMap,
@@ -212,7 +228,7 @@ export class AkihabaraWorld {
       this.createRoadStrip(r.points, r.width, y, isMajor ? this.majorRoadMat : this.alleyMat);
     }
 
-    // Hero Chuo-dori crosswalk & Japanese white stop-line markings
+    // Japanese crosswalks & stop-lines on Chuo-dori
     const stripeMat = disableOutline(new THREE.MeshStandardMaterial({ color: '#eef0f4', roughness: 0.75 }));
     for (const [cx, cz] of [
       [-11, -36],
@@ -225,7 +241,6 @@ export class AkihabaraWorld {
         stripe.position.set(cx + i * 2.1, 0.036, cz);
         this.group.add(stripe);
       }
-      // Solid stop bars before intersections
       const stopNorth = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 0.5), stripeMat);
       stopNorth.rotation.x = -Math.PI / 2;
       stopNorth.position.set(cx - 3.6, 0.036, cz - 4.2);
@@ -234,7 +249,6 @@ export class AkihabaraWorld {
       this.group.add(stopNorth, stopSouth);
     }
 
-    // Cast-iron manhole covers along Chuo-dori & Lab Alley
     const manholeMat = disableOutline(
       new THREE.MeshStandardMaterial({
         color: '#343942',
@@ -268,17 +282,17 @@ export class AkihabaraWorld {
             [180, 162]
           ];
 
-    this.waterNormalTex = loadWaterNormalMap(10, 3);
-    const waterMat = disableOutline(
+    const waterNormals = loadWaterNormalMap(1, 1);
+    const brickPbr = loadPolyHavenPbr('red_brick_03', { repeatX: 4, repeatY: 1 });
+    const bankMat = disableOutline(
       new THREE.MeshStandardMaterial({
-        color: '#1b5d7a',
-        roughness: 0.14,
-        metalness: 0.78,
-        normalMap: this.waterNormalTex,
-        normalScale: new THREE.Vector2(0.85, 0.85)
+        color: '#7a726c',
+        map: brickPbr.map,
+        normalMap: brickPbr.normalMap,
+        roughnessMap: brickPbr.roughnessMap,
+        roughness: 0.88
       })
     );
-    const bankMat = disableOutline(new THREE.MeshStandardMaterial({ color: '#5c544b', roughness: 0.9 }));
 
     for (let i = 0; i < pts.length - 1; i++) {
       const [x1, z1] = pts[i];
@@ -291,12 +305,23 @@ export class AkihabaraWorld {
       const midX = (x1 + x2) / 2;
       const midZ = (z1 + z2) / 2;
 
-      const strip = new THREE.Mesh(new THREE.PlaneGeometry(20, len + 8), waterMat);
-      strip.rotation.x = -Math.PI / 2;
-      strip.rotation.z = ang;
-      strip.position.set(midX, 0.05, midZ);
-      this.group.add(strip);
-      if (i === 0) this.riverMesh = strip;
+      // Real planar-reflection Water.js Kanda River!
+      const water = new Water(new THREE.PlaneGeometry(20, len + 8), {
+        textureWidth: 512,
+        textureHeight: 512,
+        waterNormals,
+        sunDirection: dayNight.sunDirection,
+        sunColor: 0xffe4b8,
+        waterColor: 0x164a63,
+        distortionScale: 2.2,
+        fog: true
+      });
+      water.rotation.x = -Math.PI / 2;
+      water.rotation.z = ang;
+      water.position.set(midX, 0.05, midZ);
+      disableOutline(water.material);
+      this.group.add(water);
+      this.waterObjs.push(water);
 
       const curb = new THREE.Mesh(new THREE.BoxGeometry(21.6, 0.7, len + 6), bankMat);
       curb.rotation.y = ang;
@@ -304,13 +329,13 @@ export class AkihabaraWorld {
       this.group.add(curb);
     }
 
-    const bridgePbr = loadPbrMaps('akiba_brick_midrise', { repeatX: 2, repeatY: 2 });
     const bridgeDeck = new THREE.Mesh(
       new THREE.BoxGeometry(18, 0.9, 28),
       disableOutline(
         new THREE.MeshStandardMaterial({
-          color: '#666b75',
-          normalMap: bridgePbr.normalMap,
+          color: '#73767f',
+          map: brickPbr.map,
+          normalMap: brickPbr.normalMap,
           roughness: 0.78
         })
       )
@@ -319,7 +344,14 @@ export class AkihabaraWorld {
     bridgeDeck.receiveShadow = true;
     this.group.add(bridgeDeck);
 
-    const railMat = createToonMaterial({ color: '#7a4438', outlineThickness: 0.0024 });
+    const railMat = disableOutline(
+      new THREE.MeshStandardMaterial({
+        color: '#9c4e40',
+        map: brickPbr.map,
+        normalMap: brickPbr.normalMap,
+        roughness: 0.75
+      })
+    );
     for (const rx of [-22.6, -5.4]) {
       const rail = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.2, 28), railMat);
       rail.position.set(rx, 0.85, 150);
@@ -386,7 +418,6 @@ export class AkihabaraWorld {
         midriseGeos.push(geo);
       }
 
-      // Add lived-in rooftop AC condenser box / water tank on taller buildings
       if (b.height >= 11 && b.id % 2 === 0) {
         const tank = new THREE.CylinderGeometry(1.15, 1.15, 1.8, 10);
         tank.translate(cx, b.height + 0.9, cz);
@@ -439,14 +470,15 @@ export class AkihabaraWorld {
     );
     this.nightWindowMats.push({ mat: commercialMat, maxGlow: 1.15 });
 
-    const brickPbr = loadPbrMaps('akiba_brick_midrise', { hasEmissive: true });
+    const brickPbr = loadPolyHavenPbr('red_brick_03', { repeatX: 2, repeatY: 2 });
+    const brickPbrProc = loadPbrMaps('akiba_brick_midrise', { hasEmissive: true });
     const midriseMat = disableOutline(
       new THREE.MeshStandardMaterial({
-        map: brickPbr.map,
+        map: brickPbrProc.map,
         normalMap: brickPbr.normalMap,
         normalScale: new THREE.Vector2(0.75, 0.75),
-        roughnessMap: brickPbr.roughnessMap,
-        emissiveMap: brickPbr.emissiveMap,
+        roughnessMap: brickPbrProc.roughnessMap,
+        emissiveMap: brickPbrProc.emissiveMap,
         emissive: new THREE.Color('#ffe3b3'),
         emissiveIntensity: 0.15,
         metalness: 0.08
@@ -466,6 +498,7 @@ export class AkihabaraWorld {
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       this.group.add(mesh);
+      this.registerOccluder(mesh);
       if (isElectric) this.electricBuildingsMesh = mesh;
 
       const edges = new THREE.EdgesGeometry(merged, 24);
@@ -544,6 +577,7 @@ export class AkihabaraWorld {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     this.group.add(mesh);
+    this.registerOccluder(mesh);
     if (registerCollider) collision.addBox('akihabara', x, z, w, d);
     return mesh;
   }
@@ -574,10 +608,11 @@ export class AkihabaraWorld {
     const d = 14;
 
     const brickPbr = loadPbrMaps('akiba_brick_midrise', { repeatX: 2, repeatY: 2, hasEmissive: true });
+    const realBrick = loadPolyHavenPbr('red_brick_03', { repeatX: 2, repeatY: 2 });
     const facade = disableOutline(
       new THREE.MeshStandardMaterial({
         map: brickPbr.map,
-        normalMap: brickPbr.normalMap,
+        normalMap: realBrick.normalMap,
         roughnessMap: brickPbr.roughnessMap,
         emissiveMap: brickPbr.emissiveMap,
         emissive: new THREE.Color('#ffe0a8'),
@@ -617,11 +652,6 @@ export class AkihabaraWorld {
       step.position.set(x + w / 2 + 0.85, 0.25 + i * 0.45, z - 4.5 + i * 0.5);
       this.group.add(step);
     }
-
-    const bike = createMountainBike();
-    bike.position.set(x + w / 2 + 2.4, 0, z + 6.2);
-    bike.rotation.y = 0.4;
-    this.group.add(bike);
 
     this.addDoorBeacon(-65.5, -56, '#ff7a1a', dayNight);
     this.addDoorBeacon(-65.5, -48, '#f2a65a', dayNight);
@@ -735,7 +765,7 @@ export class AkihabaraWorld {
   private buildMayQueenBuilding(collision: CollisionSystem, dayNight: DayNightSystem): void {
     const x = 24;
     const z = -58;
-    const brickPbr = loadPbrMaps('akiba_brick_midrise', { repeatX: 2, repeatY: 2 });
+    const brickPbr = loadPolyHavenPbr('red_brick_03', { repeatX: 2, repeatY: 2 });
     const mqMat = disableOutline(
       new THREE.MeshStandardMaterial({
         map: createBuildingFacadeTexture('#e6d0dc', '#ffd1eb', 4),
@@ -761,7 +791,7 @@ export class AkihabaraWorld {
     const sx = 14;
     const sz = 186;
 
-    const gravelPbr = loadPbrMaps('shrine_gravel', { repeatX: 8, repeatY: 8 });
+    const gravelPbr = loadPolyHavenPbr('bicolour_gravel', { repeatX: 10, repeatY: 10 });
     const gravel = new THREE.Mesh(
       new THREE.PlaneGeometry(34, 34),
       disableOutline(
@@ -791,15 +821,16 @@ export class AkihabaraWorld {
     collision.addBox('akihabara', sx - 2.6, sz - 15, 0.9, 0.9);
     collision.addBox('akihabara', sx + 2.6, sz - 15, 0.9, 0.9);
 
-    const woodPbr = loadPbrMaps('shrine_wood', { repeatX: 2, repeatY: 1 });
+    const woodPbr = loadPolyHavenPbr('old_wood_floor', { repeatX: 2, repeatY: 1 });
     const woodMat = disableOutline(
       new THREE.MeshStandardMaterial({
+        color: '#8c694f',
         map: woodPbr.map,
         normalMap: woodPbr.normalMap,
         roughnessMap: woodPbr.roughnessMap
       })
     );
-    const roofPbr = loadPbrMaps('shrine_roof', { repeatX: 3, repeatY: 2 });
+    const roofPbr = loadPolyHavenPbr('grey_roof_tiles', { repeatX: 3, repeatY: 2 });
     const roofMat = disableOutline(
       new THREE.MeshStandardMaterial({
         map: roofPbr.map,
@@ -814,6 +845,7 @@ export class AkihabaraWorld {
     hall.castShadow = true;
     hall.receiveShadow = true;
     this.group.add(hall);
+    this.registerOccluder(hall);
     collision.addBox('akihabara', sx, sz + 6, 10, 7);
 
     const eaveLower = new THREE.Mesh(new THREE.ConeGeometry(8.5, 1.8, 4), roofMat);
@@ -834,21 +866,23 @@ export class AkihabaraWorld {
     this.group.add(shrineSign);
 
     for (const lx of [sx - 5.0, sx + 5.0]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.45, 2.1, 0.45), woodMat);
-      post.position.set(lx, 1.05, sz - 5.2);
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.7, 0.55, 4), roofMat);
-      cap.rotation.y = Math.PI / 4;
-      cap.position.set(lx, 2.65, sz - 5.2);
-      const glow = new THREE.Mesh(
-        new THREE.BoxGeometry(0.5, 0.5, 0.5),
-        disableOutline(new THREE.MeshStandardMaterial({ color: '#ffd994', emissive: '#ff8e30', emissiveIntensity: 0.85 }))
-      );
-      glow.position.set(lx, 2.2, sz - 5.2);
-      this.group.add(post, cap, glow);
       const pt = new THREE.PointLight('#ff9b45', 0, 18);
       pt.position.set(lx, 2.2, sz - 5.2);
       this.group.add(pt);
-      dayNight.registerStreetLight(pt, glow, 5.0);
+      dayNight.registerStreetLight(pt, undefined, 5.0);
+
+      void loadNormalizedModel('/assets/models/polyhaven/Lantern_01/Lantern_01.gltf', 0.72)
+        .then((lMesh) => {
+          const ped = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.3, 0.55), woodMat);
+          ped.position.set(lx, 0.65, sz - 5.2);
+          lMesh.position.set(lx, 1.3, sz - 5.2);
+          this.group.add(ped, lMesh);
+        })
+        .catch(() => {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.45, 2.1, 0.45), woodMat);
+          post.position.set(lx, 1.05, sz - 5.2);
+          this.group.add(post);
+        });
     }
 
     for (const [tx, tz] of [
@@ -857,10 +891,17 @@ export class AkihabaraWorld {
       [sx - 12, sz - 9],
       [sx + 12, sz - 9]
     ]) {
-      const tree = createDetailedTree(1.2);
-      tree.position.set(tx, 0, tz);
-      this.group.add(tree);
       collision.addBox('akihabara', tx, tz, 1.1, 1.1);
+      void loadNormalizedModel('/assets/models/city/trees.glb', 6.8)
+        .then((tMesh) => {
+          tMesh.position.set(tx, 0, tz);
+          this.group.add(tMesh);
+        })
+        .catch(() => {
+          const tree = createDetailedTree(1.2);
+          tree.position.set(tx, 0, tz);
+          this.group.add(tree);
+        });
     }
 
     this.shrineIbnMesh = new THREE.Group();
@@ -956,19 +997,72 @@ export class AkihabaraWorld {
       collision.addBox('akihabara', m.x, m.z, 1.4, 1.2);
     }
 
-    // Akiba Gift & Junk Stall in open Junk Street pocket (-47, -26)
     const stall = createAkibaGiftStall();
     stall.position.set(-47, 0, -26);
     stall.rotation.y = Math.PI * 0.5;
     this.group.add(stall);
     collision.addBox('akihabara', -47, -26, 2.2, 3.6);
+  }
 
+  private buildOpenSourceUrbanModels(collision: CollisionSystem): void {
+    // Real CC0 Benches & Recycling Bins around UPX Plaza & JR Station
     for (const bz of [-26, -10]) {
-      const b = createBench();
-      b.position.set(46, 0, bz);
-      b.rotation.y = -Math.PI / 2;
-      this.group.add(b);
+      void loadNormalizedModel('/assets/models/city/bench.glb', 0.9)
+        .then((b) => {
+          b.position.set(46, 0, bz);
+          b.rotation.y = -Math.PI / 2;
+          this.group.add(b);
+        })
+        .catch(() => {
+          const b = createBench();
+          b.position.set(46, 0, bz);
+          b.rotation.y = -Math.PI / 2;
+          this.group.add(b);
+        });
     }
+
+    for (const [rx, rz, rrot] of [
+      [19.5, 86, -Math.PI / 2],
+      [47, -15, -Math.PI / 2],
+      [13, -53, -Math.PI / 2]
+    ]) {
+      void loadNormalizedModel('/assets/models/city/recycling_bin.glb', 1.15).then((bin) => {
+        bin.position.set(rx, 0, rz);
+        bin.rotation.y = rrot;
+        this.group.add(bin);
+      });
+    }
+
+    // Real CC0 Bus Stop Shelter on Chuo-dori East
+    void loadNormalizedModel('/assets/models/city/bus_stop.glb', 3.1).then((stop) => {
+      stop.position.set(4.5, 0, 22);
+      stop.rotation.y = -Math.PI / 2;
+      this.group.add(stop);
+      collision.addBox('akihabara', 4.5, 22, 1.8, 3.8);
+    });
+
+    // Real CC0 Parked Cars in side bays
+    for (const [cx, cz, crot] of [
+      [-64, -70, 0],
+      [-40, -54, Math.PI / 2]
+    ]) {
+      void loadNormalizedModel('/assets/models/city/parked_car.glb', 1.55).then((car) => {
+        car.position.set(cx, 0, cz);
+        car.rotation.y = crot;
+        this.group.add(car);
+        collision.addBox('akihabara', cx, cz, 2.2, 4.4);
+      });
+    }
+
+    // Real CC0 Rooftop Water Towers & Telecom Cell Towers on UPX & Radio Kaikan
+    void loadNormalizedModel('/assets/models/city/water_tower.glb', 5.2).then((wt) => {
+      wt.position.set(36, 30, 96);
+      this.group.add(wt);
+    });
+    void loadNormalizedModel('/assets/models/city/cell_tower.glb', 8.5).then((ct) => {
+      ct.position.set(64, 36, -20);
+      this.group.add(ct);
+    });
   }
 
   private buildScrapPickups(): void {
@@ -1018,13 +1112,13 @@ export class AkihabaraWorld {
 
   public setWetness(wetness: number): void {
     if (this.majorRoadMat) {
-      this.majorRoadMat.roughness = THREE.MathUtils.lerp(0.78, 0.16, wetness);
+      this.majorRoadMat.roughness = THREE.MathUtils.lerp(0.76, 0.16, wetness);
     }
     if (this.alleyMat) {
       this.alleyMat.roughness = THREE.MathUtils.lerp(0.84, 0.22, wetness);
     }
     if (this.groundMat) {
-      this.groundMat.roughness = THREE.MathUtils.lerp(0.92, 0.34, wetness);
+      this.groundMat.roughness = THREE.MathUtils.lerp(0.9, 0.34, wetness);
     }
   }
 
@@ -1071,7 +1165,7 @@ export class AkihabaraWorld {
     updateOne(this.customBeaconGroup, customTarget);
   }
 
-  public update(elapsed: number, dt: number, collectedScraps: string[]): void {
+  public update(elapsed: number, dt: number, collectedScraps: string[], sunDir?: THREE.Vector3): void {
     for (const s of this.scrapNodes) {
       const taken = collectedScraps.includes(s.id);
       s.mesh.visible = !taken;
@@ -1084,13 +1178,10 @@ export class AkihabaraWorld {
       const pulse = 1 + Math.sin(elapsed * 3) * 0.09;
       ring.scale.set(pulse, pulse, 1);
     }
-    if (this.waterNormalTex) {
-      this.waterNormalTex.offset.x = (this.waterNormalTex.offset.x + dt * 0.06) % 1;
-      this.waterNormalTex.offset.y = (this.waterNormalTex.offset.y + dt * 0.025) % 1;
-    }
-    if (this.riverMesh) {
-      const rMat = this.riverMesh.material as THREE.MeshStandardMaterial;
-      rMat.roughness = 0.12 + Math.sin(elapsed * 1.8) * 0.04;
+    for (const water of this.waterObjs) {
+      const uniforms = water.material.uniforms;
+      uniforms['time'].value += dt * 0.65;
+      if (sunDir) uniforms['sunDirection'].value.copy(sunDir);
     }
   }
 

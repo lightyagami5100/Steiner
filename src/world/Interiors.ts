@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { createToonMaterial, disableOutline } from '../engine/AnimeMaterials';
-import { loadFabricMicroMaps, loadPbrMaps } from '../engine/AssetTextures';
+import { loadFabricMicroMaps, loadPolyHavenPbr } from '../engine/AssetTextures';
 import { CollisionSystem } from '../engine/CollisionSystem';
+import { loadNormalizedModel } from '../engine/ModelLoader';
 import { WorldlineConfig, ZoneId } from '../types/game';
 import {
   createAcousticCeilingTexture,
@@ -30,6 +31,13 @@ export class InteriorsManager {
   };
 
   public readonly interactables: InteriorInteractable[] = [];
+  private wallOccluders: Record<Exclude<ZoneId, 'akihabara'>, THREE.Object3D[]> = {
+    lab: [],
+    braun: [],
+    radio_kaikan: [],
+    mayqueen: []
+  };
+
   private crt42ScreenMesh!: THREE.Mesh;
   private crt42OnTex!: THREE.CanvasTexture;
   private crt42OffTex!: THREE.CanvasTexture;
@@ -52,33 +60,37 @@ export class InteriorsManager {
     });
   }
 
+  public getCameraOccluders(zone: ZoneId): THREE.Object3D[] {
+    if (zone === 'akihabara') return [];
+    return this.wallOccluders[zone] ?? [];
+  }
+
   private buildRoomShell(
     zone: Exclude<ZoneId, 'akihabara'>,
     w: number,
     h: number,
     d: number,
-    floorPbrName: string | null,
-    wallPbrName: string | null,
-    floorColor: string,
+    floorPhName: string,
+    wallPhName: string | null,
+    floorTint: string,
     wallColor: string,
     exitZ: number
   ): void {
     const g = this.zones[zone];
 
-    let floorMat: THREE.Material;
-    if (floorPbrName) {
-      const fPbr = loadPbrMaps(floorPbrName, { repeatX: Math.round(w / 2.2), repeatY: Math.round(d / 2.2) });
-      floorMat = disableOutline(
-        new THREE.MeshStandardMaterial({
-          map: fPbr.map,
-          normalMap: fPbr.normalMap,
-          roughnessMap: fPbr.roughnessMap,
-          normalScale: new THREE.Vector2(0.5, 0.5)
-        })
-      );
-    } else {
-      floorMat = disableOutline(createToonMaterial({ color: floorColor, noOutline: true }));
-    }
+    const fPbr = loadPolyHavenPbr(floorPhName, {
+      repeatX: Math.round(w / 2.2),
+      repeatY: Math.round(d / 2.2)
+    });
+    const floorMat = disableOutline(
+      new THREE.MeshStandardMaterial({
+        color: floorTint,
+        map: fPbr.map,
+        normalMap: fPbr.normalMap,
+        roughnessMap: fPbr.roughnessMap,
+        normalScale: new THREE.Vector2(0.6, 0.6)
+      })
+    );
 
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, d), floorMat);
     floor.rotation.x = -Math.PI / 2;
@@ -86,13 +98,15 @@ export class InteriorsManager {
     g.add(floor);
 
     let wallMat: THREE.Material;
-    if (wallPbrName) {
-      const wPbr = loadPbrMaps(wallPbrName, { repeatX: 3, repeatY: 1 });
+    if (wallPhName) {
+      const wPbr = loadPolyHavenPbr(wallPhName, { repeatX: 3, repeatY: 1 });
       wallMat = disableOutline(
         new THREE.MeshStandardMaterial({
+          color: wallColor,
           map: wPbr.map,
           normalMap: wPbr.normalMap,
           roughnessMap: wPbr.roughnessMap,
+          normalScale: new THREE.Vector2(0.55, 0.55),
           side: THREE.DoubleSide
         })
       );
@@ -113,6 +127,12 @@ export class InteriorsManager {
     front.rotation.y = Math.PI;
     g.add(back, left, right, front);
 
+    for (const wall of [back, left, right, front]) {
+      const geo = wall.geometry as THREE.BufferGeometry & { computeBoundsTree?: () => void };
+      geo.computeBoundsTree?.();
+      this.wallOccluders[zone].push(wall);
+    }
+
     const door = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.3, 0.16), createToonMaterial({ color: '#4d3221' }));
     door.position.set(0, 1.15, exitZ + 0.35);
     g.add(door);
@@ -132,7 +152,7 @@ export class InteriorsManager {
 
   private buildLab(collision: CollisionSystem): void {
     collision.clearZone('lab');
-    this.buildRoomShell('lab', 11.4, 3.8, 11.2, 'interior_lab_floor', 'interior_lab_wall', '#a3906e', '#8a9184', 5.2);
+    this.buildRoomShell('lab', 11.4, 3.8, 11.2, 'wood_floor_worn', 'clay_plaster', '#eddcc4', '#b9bfb2', 5.2);
     const g = this.zones.lab;
     const fabric = loadFabricMicroMaps(3, 3);
 
@@ -173,19 +193,18 @@ export class InteriorsManager {
     sunbeam.rotation.z = -0.35;
     g.add(sunbeam);
 
-    // Central table + PhoneWave + Dk Pepper cans + banana bunch
-    const woodPbr = loadPbrMaps('interior_lab_floor', { repeatX: 1, repeatY: 1 });
-    const tableMat = disableOutline(
-      new THREE.MeshStandardMaterial({
-        color: '#78563a',
-        map: woodPbr.map,
-        normalMap: woodPbr.normalMap,
-        roughness: 0.65
-      })
+    // Real Poly Haven WoodenTable_01 for PhoneWave
+    const tableFallback = new THREE.Mesh(
+      new THREE.BoxGeometry(2.4, 0.78, 1.4),
+      createToonMaterial({ color: '#6b4d34' })
     );
-    const table = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.78, 1.4), tableMat);
-    table.position.set(0, 0.39, -0.6);
-    g.add(table);
+    tableFallback.position.set(0, 0.39, -0.6);
+    g.add(tableFallback);
+    void loadNormalizedModel('/assets/models/polyhaven/WoodenTable_01/WoodenTable_01.gltf', 0.78).then((m) => {
+      tableFallback.visible = false;
+      m.position.set(0, 0, -0.6);
+      g.add(m);
+    });
     collision.addBox('lab', 0, -0.6, 2.5, 1.5);
 
     const microwave = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.55, 0.6), createToonMaterial({ color: '#e6e8ec' }));
@@ -197,19 +216,20 @@ export class InteriorsManager {
     mwWindow.position.set(-0.1, 1.06, -0.29);
     g.add(microwave, mwWindow);
 
-    // Dk Pepper can + Gel-Bananas on table
-    const can = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.055, 0.055, 0.16, 10),
-      createToonMaterial({ color: '#9e1928' })
-    );
-    can.position.set(0.75, 0.86, -0.35);
-    const banana = new THREE.Mesh(
-      new THREE.TorusGeometry(0.14, 0.035, 6, 10, Math.PI * 0.8),
-      createToonMaterial({ color: '#e8d44d' })
-    );
-    banana.rotation.x = Math.PI / 2;
-    banana.position.set(-0.78, 0.81, -0.45);
-    g.add(can, banana);
+    // Photogrammetry Chemistry Set + Circuit Board + Dk Pepper can on table & bench
+    void loadNormalizedModel('/assets/models/polyhaven/chemistry_set/chemistry_set.gltf', 0.42).then((chem) => {
+      chem.position.set(0.82, 0.78, -0.52);
+      g.add(chem);
+    });
+    void loadNormalizedModel('/assets/models/polyhaven/circuit_board/circuit_board.gltf', 0.06).then((pcb) => {
+      pcb.position.set(-0.78, 0.78, -0.5);
+      g.add(pcb);
+    });
+    void loadNormalizedModel('/assets/models/polyhaven/desk_lamp_arm_01/desk_lamp_arm_01.gltf', 0.52).then((dl) => {
+      dl.position.set(3.8, 0.78, 2.2);
+      dl.rotation.y = -Math.PI * 0.6;
+      g.add(dl);
+    });
 
     this.phoneWaveGlow = new THREE.PointLight('#4bff96', 1.4, 6);
     this.phoneWaveGlow.position.set(0, 1.2, -0.2);
@@ -224,21 +244,21 @@ export class InteriorsManager {
       label: 'Use PhoneWave (name subject to change)'
     });
 
-    // Rounded sage-green Sofa
+    // Real Poly Haven Sofa_01!
+    const sofaFallback = new THREE.Group();
     const sofaMat = disableOutline(
-      new THREE.MeshStandardMaterial({
-        color: '#5b6857',
-        normalMap: fabric.normalMap,
-        roughnessMap: fabric.roughnessMap
-      })
+      new THREE.MeshStandardMaterial({ color: '#5b6857', normalMap: fabric.normalMap, roughnessMap: fabric.roughnessMap })
     );
     const sofaBase = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.48, 0.96), sofaMat);
     sofaBase.position.set(-3.4, 0.24, 1.2);
     sofaBase.rotation.y = Math.PI / 2;
-    const sofaBack = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 1.85, 4, 8), sofaMat);
-    sofaBack.rotation.x = Math.PI / 2;
-    sofaBack.position.set(-3.75, 0.68, 1.2);
-    g.add(sofaBase, sofaBack);
+    sofaFallback.add(sofaBase);
+    g.add(sofaFallback);
+    void loadNormalizedModel('/assets/models/polyhaven/Sofa_01/Sofa_01.gltf', 0.92, { rotY: Math.PI / 2 }).then((s) => {
+      sofaFallback.visible = false;
+      s.position.set(-3.55, 0, 1.2);
+      g.add(s);
+    });
     collision.addBox('lab', -3.4, 1.2, 1.1, 2.4);
     this.interactables.push({
       id: 'lab_sofa',
@@ -265,27 +285,24 @@ export class InteriorsManager {
     saturnCalendar.position.set(-1.1, 1.75, -5.54);
     g.add(saturnCalendar);
 
-    const clock = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.36, 0.36, 0.08, 18),
-      createToonMaterial({ color: '#d8dad0' })
-    );
-    clock.rotation.x = Math.PI / 2;
-    clock.position.set(0.1, 2.8, -5.52);
-    g.add(clock);
+    // Photogrammetry Alarm Clock on shelf/desk
+    void loadNormalizedModel('/assets/models/polyhaven/alarm_clock_01/alarm_clock_01.gltf', 0.22).then((clk) => {
+      clk.position.set(-3.5, 1.52, -4.45);
+      g.add(clk);
+    });
 
     const daruDesk = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.78, 2.2), createToonMaterial({ color: '#393e47' }));
     daruDesk.position.set(4.1, 0.39, 1.5);
     g.add(daruDesk);
     collision.addBox('lab', 4.1, 1.5, 1.5, 2.3);
 
-    for (const mz of [1.0, 2.0]) {
-      const mon = new THREE.Mesh(
-        new THREE.BoxGeometry(0.12, 0.55, 0.75),
-        createToonMaterial({ color: '#1a2333', emissive: '#3aa8ff', emissiveIntensity: 0.75 })
-      );
-      mon.position.set(4.3, 1.08, mz);
-      g.add(mon);
-    }
+    // Photogrammetry Classic Laptop on Daru's Desk!
+    void loadNormalizedModel('/assets/models/polyhaven/classic_laptop/classic_laptop.gltf', 0.38, {
+      rotY: -Math.PI / 2
+    }).then((laptop) => {
+      laptop.position.set(4.0, 0.78, 1.5);
+      g.add(laptop);
+    });
 
     this.labIbnMesh = new THREE.Group();
     const ibnBody = new THREE.Mesh(
@@ -336,9 +353,15 @@ export class InteriorsManager {
     wb.position.set(2.2, 1.95, -5.52);
     g.add(wb);
 
-    const shelf = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.8, 0.6), tableMat);
-    shelf.position.set(-4.0, 0.9, -4.6);
-    g.add(shelf);
+    // Photogrammetry Shelf_01 for Future Gadgets #1-#8
+    const shelfFallback = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.8, 0.6), createToonMaterial({ color: '#5c4632' }));
+    shelfFallback.position.set(-4.0, 0.9, -4.6);
+    g.add(shelfFallback);
+    void loadNormalizedModel('/assets/models/polyhaven/Shelf_01/Shelf_01.gltf', 1.85).then((sh) => {
+      shelfFallback.visible = false;
+      sh.position.set(-4.0, 0, -4.6);
+      g.add(sh);
+    });
     collision.addBox('lab', -4.0, -4.6, 2.3, 0.7);
 
     const colors = ['#ff5a5a', '#4be0a2', '#ffd152', '#70b8ff', '#e882ff', '#ff2e4c', '#3de0c8', '#73ff8a'];
@@ -356,34 +379,33 @@ export class InteriorsManager {
 
   private buildBraunWorkshop(collision: CollisionSystem): void {
     collision.clearZone('braun');
-    this.buildRoomShell('braun', 9.8, 3.6, 10.2, 'interior_braun_floor', 'interior_lab_wall', '#695b4e', '#8f8477', 4.7);
+    this.buildRoomShell('braun', 9.8, 3.6, 10.2, 'old_wood_floor', 'clay_plaster', '#a69688', '#a3998e', 4.7);
     const g = this.zones.braun;
 
-    const crtCaseMat = createToonMaterial({ color: '#2b2824' });
-    const crtGlowMat = createToonMaterial({
-      color: '#6ec8d6',
-      emissive: '#3aa8bd',
-      emissiveIntensity: 0.45,
-      noOutline: true
-    });
-    for (const [cx, cy, cz] of [
-      [-3.5, 0.5, -3.5],
-      [-3.5, 1.4, -3.5],
-      [-2.2, 0.5, -3.6],
-      [3.6, 0.5, 1.5]
-    ]) {
-      const tv = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.85, 0.85), crtCaseMat);
-      tv.position.set(cx, cy, cz);
-      const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.82, 0.62), crtGlowMat);
-      scr.position.set(cx, cy, cz + 0.44);
-      g.add(tv, scr);
+    // Stacked Real Photogrammetry Vintage Television_01 CRT TVs!
+    const tvSpots: [number, number, number][] = [
+      [-3.5, 0, -3.5],
+      [-3.5, 0.78, -3.5],
+      [-2.1, 0, -3.6],
+      [3.6, 0, 1.5]
+    ];
+    for (const [cx, cy, cz] of tvSpots) {
+      void loadNormalizedModel('/assets/models/polyhaven/Television_01/Television_01.gltf', 0.8).then((tv) => {
+        tv.position.set(cx, cy, cz);
+        g.add(tv);
+      });
     }
     collision.addBox('braun', -2.9, -3.5, 2.6, 1.2);
 
-    // Repair workbench for part-time shift
-    const bench = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.78, 1.1), createToonMaterial({ color: '#5c4632' }));
-    bench.position.set(-2.8, 0.39, 1.5);
-    g.add(bench);
+    // Real CC0 Workbench + Tool Cart for Braun CRT Repair Shift
+    void loadNormalizedModel('/assets/models/city/workbench.glb', 0.95, { rotY: Math.PI / 2 }).then((wb) => {
+      wb.position.set(-2.9, 0, 1.5);
+      g.add(wb);
+    });
+    void loadNormalizedModel('/assets/models/city/tool_cart.glb', 0.88).then((tc) => {
+      tc.position.set(-3.8, 0, 2.9);
+      g.add(tc);
+    });
     collision.addBox('braun', -2.8, 1.5, 2.1, 1.2);
     this.interactables.push({
       id: 'braun_parttime',
@@ -431,7 +453,7 @@ export class InteriorsManager {
 
   private buildRadioKaikan8F(collision: CollisionSystem): void {
     collision.clearZone('radio_kaikan');
-    this.buildRoomShell('radio_kaikan', 13.4, 4.4, 14.4, 'akiba_sidewalk', null, '#4e545e', '#b5b2a8', 6.8);
+    this.buildRoomShell('radio_kaikan', 13.4, 4.4, 14.4, 'concrete_pavers_02', null, '#99a0ad', '#b5b2a8', 6.8);
     const g = this.zones.radio_kaikan;
 
     const ceiling = new THREE.Mesh(
@@ -505,7 +527,7 @@ export class InteriorsManager {
 
   private buildMayQueen(collision: CollisionSystem): void {
     collision.clearZone('mayqueen');
-    this.buildRoomShell('mayqueen', 11.4, 3.8, 12.2, 'interior_mayqueen_floor', null, '#f2d9e6', '#faeef5', 5.6);
+    this.buildRoomShell('mayqueen', 11.4, 3.8, 12.2, 'checkered_pavement_tiles', null, '#ffedf6', '#faeef5', 5.6);
     const g = this.zones.mayqueen;
 
     const counter = new THREE.Mesh(new THREE.BoxGeometry(6.8, 1.05, 1.2), createToonMaterial({ color: '#ff8cc6' }));
@@ -549,9 +571,22 @@ export class InteriorsManager {
       label: 'Play RaiNet Access Battlers Duel'
     });
 
-    const tableE = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.75, 1.5), createToonMaterial({ color: '#ffffff' }));
-    tableE.position.set(2.8, 0.38, -1.8);
-    g.add(tableE);
+    // Real Poly Haven Cafe Tables & Chairs at MayQueen+Nyan²!
+    void loadNormalizedModel('/assets/models/polyhaven/coffee_table_round_01/coffee_table_round_01.gltf', 0.75).then(
+      (tbl) => {
+        tbl.position.set(2.8, 0, -1.8);
+        g.add(tbl);
+      }
+    );
+    void loadNormalizedModel('/assets/models/polyhaven/WoodenChair_01/WoodenChair_01.gltf', 0.88).then((ch) => {
+      const c1 = ch;
+      c1.position.set(1.95, 0, -1.8);
+      c1.rotation.y = Math.PI / 2;
+      const c2 = ch.clone(true);
+      c2.position.set(3.65, 0, -1.8);
+      c2.rotation.y = -Math.PI / 2;
+      g.add(c1, c2);
+    });
     collision.addBox('mayqueen', 2.8, -1.8, 1.6, 1.6);
   }
 

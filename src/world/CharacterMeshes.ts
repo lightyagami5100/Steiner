@@ -1,10 +1,12 @@
 import * as THREE from 'three';
+import { VRM, VRMHumanBoneName } from '@pixiv/three-vrm';
 import { CHARACTERS } from '../data/characters';
 import { createToonMaterial, disableOutline } from '../engine/AnimeMaterials';
 import { loadFabricMicroMaps } from '../engine/AssetTextures';
 import { PlayerRig } from '../engine/PlayerController';
 import { CharacterId } from '../types/game';
 import { createUmbrella } from './PropModels';
+import { loadVrmCharacter } from './VrmCharacterManager';
 
 export interface HumanoidJoints {
   hips: THREE.Group;
@@ -26,6 +28,8 @@ export type IdleStyle = 'default' | 'sweep' | 'phone' | 'typing' | 'arms_crossed
 export interface NpcActor {
   id: Exclude<CharacterId, 'okabe'>;
   group: THREE.Group;
+  fallbackGroup: THREE.Group;
+  vrm?: VRM;
   joints: HumanoidJoints;
   umbrella: THREE.Group;
   markerSprite: THREE.Sprite;
@@ -893,7 +897,25 @@ export function createOkabeRig(): PlayerRig {
     1.0,
     0.0032
   );
-  return { group: root, joints };
+  const rig: PlayerRig = { group: root, fallbackGroup: hipsParentOf(root), joints };
+  void loadVrmCharacter('okabe')
+    .then((vrm) => {
+      rig.fallbackGroup.visible = false;
+      rig.vrm = vrm;
+      rig.group.add(vrm.scene);
+    })
+    .catch(() => {
+      // keep fallback articulated rig
+    });
+  return rig;
+}
+
+function hipsParentOf(root: THREE.Group): THREE.Group {
+  const wrap = new THREE.Group();
+  const toMove = [...root.children];
+  toMove.forEach((c) => wrap.add(c));
+  root.add(wrap);
+  return wrap;
 }
 
 export function createNpcActor(id: Exclude<CharacterId, 'okabe'>): NpcActor {
@@ -938,7 +960,9 @@ export function createNpcActor(id: Exclude<CharacterId, 'okabe'>): NpcActor {
   umbrella.visible = false;
   joints.rightElbow.add(umbrella);
 
-  // Floating Nameplate + Quest Marker Sprite (never outlined)
+  const fallbackGroup = hipsParentOf(root);
+
+  // Floating Nameplate + Quest Marker Sprite (never hidden when VRM swaps in)
   const markerCanvas = document.createElement('canvas');
   markerCanvas.width = 256;
   markerCanvas.height = 84;
@@ -967,9 +991,10 @@ export function createNpcActor(id: Exclude<CharacterId, 'okabe'>): NpcActor {
   barkSprite.visible = false;
   root.add(barkSprite);
 
-  return {
+  const actor: NpcActor = {
     id,
     group: root,
+    fallbackGroup,
     joints,
     umbrella,
     markerSprite,
@@ -981,6 +1006,24 @@ export function createNpcActor(id: Exclude<CharacterId, 'okabe'>): NpcActor {
     barkTexture,
     lastBarkText: ''
   };
+
+  void loadVrmCharacter(id)
+    .then((vrm) => {
+      fallbackGroup.visible = false;
+      actor.vrm = vrm;
+      root.add(vrm.scene);
+      const rHand = vrm.humanoid?.getNormalizedBoneNode(VRMHumanBoneName.RightHand);
+      if (rHand) {
+        umbrella.position.set(0, -0.04, 0.05);
+        umbrella.rotation.set(1.48, 0, 0);
+        rHand.add(umbrella);
+      }
+    })
+    .catch(() => {
+      // keep fallback articulated rig
+    });
+
+  return actor;
 }
 
 export function updateNpcBark(actor: NpcActor, text: string | null): void {
