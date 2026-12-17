@@ -39,7 +39,7 @@ export class WorldlineManager {
 
     // If Faris erased MayQueen while player was inside MayQueen, relocate player to street
     if (!wl.mayqueenOpen && gameState.data.zone === 'mayqueen') {
-      gameState.setZone('akihabara', 38.5, -54, -Math.PI * 0.5);
+      gameState.setZone('akihabara', 10, -58, -Math.PI * 0.5);
     }
 
     this.syncVisuals();

@@ -1,32 +1,24 @@
 import * as THREE from 'three';
 import { ZoneId } from '../types/game';
-import { updateOkabeBillboard } from '../world/CharacterMeshes';
+import { animateHumanoid, HumanoidJoints } from '../world/CharacterMeshes';
 import { CollisionSystem } from './CollisionSystem';
 import { InputManager } from './InputManager';
 
 export interface PlayerRig {
   group: THREE.Group;
-  leftLeg: THREE.Mesh;
-  rightLeg: THREE.Mesh;
-  leftArm: THREE.Mesh;
-  rightArm: THREE.Mesh;
-  coatTail: THREE.Mesh;
-  fallbackGroup?: THREE.Group;
-  cutoutQuad?: THREE.Mesh;
-  frontTex?: THREE.Texture;
-  backTex?: THREE.Texture;
-  depthMat?: THREE.MeshDepthMaterial;
+  joints: HumanoidJoints;
 }
 
 export class PlayerController {
-  public readonly position = new THREE.Vector3(-4, 0, 28);
-  public rotY = 0.4;
-  public camYaw = 0.4;
-  public camPitch = 0.26;
-  public camDist = 6.2;
+  public readonly position = new THREE.Vector3(-8, 0, 65);
+  public rotY = -0.4;
+  public camYaw = -0.4;
+  public camPitch = 0.25;
+  public camDist = 5.8;
   private velY = 0;
   private onGround = true;
   private walkPhase = 0;
+  private elapsed = 0;
 
   constructor(
     public readonly rig: PlayerRig,
@@ -51,10 +43,11 @@ export class PlayerController {
     stamina: number,
     maxStamina: number
   ): { stamina: number; isMoving: boolean; isSprinting: boolean } {
+    this.elapsed += dt;
     const mouse = this.input.consumeMouse();
     this.camYaw -= mouse.dx * 0.0042;
     this.camPitch = Math.max(-0.22, Math.min(1.05, this.camPitch + mouse.dy * 0.0038));
-    this.camDist = Math.max(3.2, Math.min(10.5, this.camDist + mouse.wheel * 0.0045));
+    this.camDist = Math.max(3.2, Math.min(11.5, this.camDist + mouse.wheel * 0.0045));
 
     let moveForward = 0;
     let moveRight = 0;
@@ -75,7 +68,6 @@ export class PlayerController {
     }
 
     if (isMoving) {
-      // Camera-relative horizontal movement
       const sin = Math.sin(this.camYaw);
       const cos = Math.cos(this.camYaw);
       const fwdX = -sin;
@@ -89,7 +81,7 @@ export class PlayerController {
       dirX /= len;
       dirZ /= len;
 
-      const speed = zone === 'akihabara' ? (isSprinting ? 12.2 : 6.8) : isSprinting ? 6.2 : 4.2;
+      const speed = zone === 'akihabara' ? (isSprinting ? 13.5 : 7.2) : isSprinting ? 6.2 : 4.2;
       const targetX = this.position.x + dirX * speed * dt;
       const targetZ = this.position.z + dirZ * speed * dt;
 
@@ -103,12 +95,11 @@ export class PlayerController {
       while (diff < -Math.PI) diff += Math.PI * 2;
       this.rotY += diff * Math.min(1, dt * 13);
 
-      this.walkPhase += dt * (isSprinting ? 14 : 9);
+      this.walkPhase += dt * (isSprinting ? 13.5 : 8.8);
     } else {
       this.walkPhase = 0;
     }
 
-    // Jump
     if (this.onGround && this.input.consumePress('Space')) {
       this.velY = 6.5;
       this.onGround = false;
@@ -123,17 +114,10 @@ export class PlayerController {
       }
     }
 
-    // Animate Okabe rig (Nano Banana directional cutout + sculpted fallback)
+    // Animate true 14-joint articulated 3D Okabe skeleton
     this.rig.group.position.copy(this.position);
     this.rig.group.rotation.y = this.rotY;
-    updateOkabeBillboard(this.rig, this.camYaw, this.rotY, this.walkPhase, isMoving, isSprinting);
-
-    const swing = isMoving ? Math.sin(this.walkPhase) * (isSprinting ? 0.65 : 0.45) : 0;
-    this.rig.leftLeg.rotation.x = swing;
-    this.rig.rightLeg.rotation.x = -swing;
-    this.rig.leftArm.rotation.x = -swing * 0.8;
-    this.rig.rightArm.rotation.x = swing * 0.8;
-    this.rig.coatTail.rotation.x = 0.12 + (isMoving ? Math.abs(Math.sin(this.walkPhase)) * 0.25 + (isSprinting ? 0.2 : 0.05) : 0);
+    animateHumanoid(this.rig.joints, this.walkPhase, isMoving, isSprinting, this.onGround, this.elapsed);
 
     // Smooth sprint FOV boost (58° -> 63°)
     const targetFov = isSprinting ? 63 : 58;
@@ -142,9 +126,8 @@ export class PlayerController {
       this.camera.updateProjectionMatrix();
     }
 
-    // Update third-person orbit camera
     const effectiveDist = zone === 'akihabara' ? this.camDist : Math.min(this.camDist, 4.4);
-    const targetLook = new THREE.Vector3(this.position.x, this.position.y + 1.45, this.position.z);
+    const targetLook = new THREE.Vector3(this.position.x, this.position.y + 1.42, this.position.z);
     const camX = targetLook.x + Math.sin(this.camYaw) * Math.cos(this.camPitch) * effectiveDist;
     const camY = Math.max(0.55, targetLook.y + Math.sin(this.camPitch) * effectiveDist);
     const camZ = targetLook.z + Math.cos(this.camYaw) * Math.cos(this.camPitch) * effectiveDist;
@@ -155,4 +138,3 @@ export class PlayerController {
     return { stamina: nextStamina, isMoving, isSprinting };
   }
 }
-

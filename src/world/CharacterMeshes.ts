@@ -4,61 +4,29 @@ import { createToonMaterial, disableOutline } from '../engine/AnimeMaterials';
 import { PlayerRig } from '../engine/PlayerController';
 import { CharacterId } from '../types/game';
 
+export interface HumanoidJoints {
+  hips: THREE.Group;
+  torso: THREE.Group;
+  headGroup: THREE.Group;
+  leftShoulder: THREE.Group;
+  leftElbow: THREE.Group;
+  rightShoulder: THREE.Group;
+  rightElbow: THREE.Group;
+  leftHip: THREE.Group;
+  leftKnee: THREE.Group;
+  rightHip: THREE.Group;
+  rightKnee: THREE.Group;
+  coatPanels: THREE.Object3D[];
+}
+
 export interface NpcActor {
   id: Exclude<CharacterId, 'okabe'>;
   group: THREE.Group;
-  cutoutQuad: THREE.Mesh;
-  leftLeg: THREE.Mesh;
-  rightLeg: THREE.Mesh;
-  leftArm: THREE.Mesh;
-  rightArm: THREE.Mesh;
+  joints: HumanoidJoints;
   markerSprite: THREE.Sprite;
   markerCanvas: HTMLCanvasElement;
   markerTexture: THREE.CanvasTexture;
   lastMarkerKey: string;
-}
-
-const charTexLoader = new THREE.TextureLoader();
-
-function createContactShadowDisc(radius = 0.42): THREE.Mesh {
-  const disc = new THREE.Mesh(
-    new THREE.CircleGeometry(radius, 18),
-    disableOutline(
-      new THREE.MeshBasicMaterial({
-        color: '#090b10',
-        transparent: true,
-        opacity: 0.34,
-        depthWrite: false
-      })
-    )
-  );
-  disc.rotation.x = -Math.PI / 2;
-  disc.position.y = 0.025;
-  return disc;
-}
-
-function buildCutoutQuad(height: number): {
-  quad: THREE.Mesh;
-  mat: THREE.MeshToonMaterial;
-  depthMat: THREE.MeshDepthMaterial;
-} {
-  const geo = new THREE.PlaneGeometry(height * 0.54, height);
-  geo.translate(0, height * 0.5, 0);
-  const mat = createToonMaterial({
-    color: '#ffffff',
-    side: THREE.DoubleSide,
-    noOutline: true
-  });
-  mat.alphaTest = 0.38;
-  const depthMat = new THREE.MeshDepthMaterial({
-    depthPacking: THREE.RGBADepthPacking,
-    alphaTest: 0.38
-  });
-  const quad = new THREE.Mesh(geo, mat);
-  quad.castShadow = true;
-  quad.customDepthMaterial = depthMat;
-  quad.visible = false;
-  return { quad, mat, depthMat };
 }
 
 interface FaceSpec {
@@ -72,14 +40,14 @@ interface FaceSpec {
 }
 
 const FACE_SPECS: Record<CharacterId, FaceSpec> = {
-  okabe: { skin: '#f2d3be', eyeColor: '#785038', hairColor: '#1b1a1f', stubble: true, stern: true },
-  kurisu: { skin: '#f7d9c6', eyeColor: '#485999', hairColor: '#8c3128', lashes: true, stern: true },
-  mayuri: { skin: '#fae1cf', eyeColor: '#489cd6', hairColor: '#1f2b30', lashes: true },
-  daru: { skin: '#f0ceba', eyeColor: '#4d3a2f', hairColor: '#4d3728', glasses: true },
-  suzuha: { skin: '#f0cdb6', eyeColor: '#4673a3', hairColor: '#6b4d3b', lashes: true, stern: true },
-  faris: { skin: '#fbe1d3', eyeColor: '#cf4885', hairColor: '#e67da8', lashes: true },
-  luka: { skin: '#fae2d2', eyeColor: '#755373', hairColor: '#1d2d2a', lashes: true },
-  moeka: { skin: '#f2d3c4', eyeColor: '#824658', hairColor: '#8f5963', glasses: true, lashes: true },
+  okabe: { skin: '#f3d4bf', eyeColor: '#7a5238', hairColor: '#1b1a1f', stubble: true, stern: true },
+  kurisu: { skin: '#f8dac7', eyeColor: '#485999', hairColor: '#8c3128', lashes: true, stern: true },
+  mayuri: { skin: '#fbe3d2', eyeColor: '#489cd6', hairColor: '#1f2b30', lashes: true },
+  daru: { skin: '#f1cfbb', eyeColor: '#4d3a2f', hairColor: '#4d3728', glasses: true },
+  suzuha: { skin: '#f1ceb7', eyeColor: '#4673a3', hairColor: '#6b4d3b', lashes: true, stern: true },
+  faris: { skin: '#fce3d6', eyeColor: '#cf4885', hairColor: '#e67da8', lashes: true },
+  luka: { skin: '#fbe3d4', eyeColor: '#755373', hairColor: '#1d2d2a', lashes: true },
+  moeka: { skin: '#f3d4c5', eyeColor: '#824658', hairColor: '#8f5963', glasses: true, lashes: true },
   braun: { skin: '#dbae8c', eyeColor: '#3a2b22', hairColor: '#26201c', stubble: true, stern: true }
 };
 
@@ -93,133 +61,126 @@ function createAnimeFaceTexture(id: CharacterId): THREE.CanvasTexture {
   ctx.fillStyle = spec.skin;
   ctx.fillRect(0, 0, 512, 512);
 
-  ctx.fillStyle = 'rgba(215, 130, 115, 0.14)';
+  // Soft anime cheek blush
+  ctx.fillStyle = 'rgba(220, 130, 120, 0.16)';
   ctx.beginPath();
-  ctx.ellipse(196, 305, 22, 11, 0, 0, Math.PI * 2);
-  ctx.ellipse(316, 305, 22, 11, 0, 0, Math.PI * 2);
+  ctx.ellipse(168, 304, 34, 15, 0, 0, Math.PI * 2);
+  ctx.ellipse(344, 304, 34, 15, 0, 0, Math.PI * 2);
   ctx.fill();
 
   const drawEye = (cx: number, cy: number, isLeft: boolean) => {
     ctx.fillStyle = '#faf9f7';
     ctx.beginPath();
-    ctx.ellipse(cx, cy, 22, 20, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy, 32, 27, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = spec.eyeColor;
     ctx.beginPath();
-    ctx.ellipse(cx, cy + 1, 14, 17, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy + 2, 21, 24, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // huke signature concentric galaxy rings inside iris
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
-    ctx.lineWidth = 1.6;
+    // huke signature concentric galaxy rings
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.48)';
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.ellipse(cx, cy + 1, 10, 12, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy + 2, 14, 16, 0, 0, Math.PI * 2);
     ctx.stroke();
 
     ctx.strokeStyle = 'rgba(15, 15, 25, 0.55)';
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 2.0;
     ctx.beginPath();
-    ctx.ellipse(cx, cy + 1, 13, 16, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy + 2, 19, 22, 0, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.fillStyle = '#14131c';
+    ctx.fillStyle = '#13121a';
     ctx.beginPath();
-    ctx.ellipse(cx, cy + 2, 6, 7.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy + 3, 9, 11, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(cx - 5, cy - 6, 4.2, 0, Math.PI * 2);
-    ctx.arc(cx + 5, cy + 6, 2.1, 0, Math.PI * 2);
+    ctx.arc(cx - 8, cy - 8, 6.2, 0, Math.PI * 2);
+    ctx.arc(cx + 8, cy + 8, 3.0, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = '#1a1618';
-    ctx.lineWidth = spec.lashes ? 5.2 : 4.0;
+    ctx.strokeStyle = '#181416';
+    ctx.lineWidth = spec.lashes ? 7.2 : 5.6;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(cx - 24, cy - 4);
-    ctx.quadraticCurveTo(cx, cy - 23, cx + 24, cy - 3);
+    ctx.moveTo(cx - 35, cy - 6);
+    ctx.quadraticCurveTo(cx, cy - 33, cx + 35, cy - 4);
     ctx.stroke();
 
     if (spec.lashes) {
-      ctx.lineWidth = 2.6;
-      const tipX = isLeft ? cx - 26 : cx + 26;
+      ctx.lineWidth = 3.4;
+      const tipX = isLeft ? cx - 39 : cx + 39;
       ctx.beginPath();
-      ctx.moveTo(isLeft ? cx - 21 : cx + 21, cy - 6);
-      ctx.lineTo(tipX, cy - 13);
+      ctx.moveTo(isLeft ? cx - 30 : cx + 30, cy - 8);
+      ctx.lineTo(tipX, cy - 18);
       ctx.stroke();
     }
 
-    ctx.strokeStyle = 'rgba(30, 24, 26, 0.5)';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(30, 24, 26, 0.52)';
+    ctx.lineWidth = 2.0;
     ctx.beginPath();
-    ctx.moveTo(cx - 14, cy + 18);
-    ctx.quadraticCurveTo(cx, cy + 21, cx + 14, cy + 18);
+    ctx.moveTo(cx - 20, cy + 25);
+    ctx.quadraticCurveTo(cx, cy + 29, cx + 20, cy + 25);
     ctx.stroke();
   };
 
-  drawEye(212, 266, true);
-  drawEye(300, 266, false);
+  drawEye(184, 250, true);
+  drawEye(328, 250, false);
 
+  // Expressive eyebrows
   ctx.strokeStyle = spec.hairColor;
-  ctx.lineWidth = spec.stern ? 4.2 : 3.0;
+  ctx.lineWidth = spec.stern ? 5.6 : 4.2;
   ctx.lineCap = 'round';
   if (spec.stern) {
     ctx.beginPath();
-    ctx.moveTo(186, 232);
-    ctx.lineTo(234, 242);
-    ctx.moveTo(326, 232);
-    ctx.lineTo(278, 242);
+    ctx.moveTo(145, 202);
+    ctx.lineTo(216, 216);
+    ctx.moveTo(367, 202);
+    ctx.lineTo(296, 216);
     ctx.stroke();
   } else {
     ctx.beginPath();
-    ctx.moveTo(188, 236);
-    ctx.quadraticCurveTo(212, 226, 232, 236);
-    ctx.moveTo(324, 236);
-    ctx.quadraticCurveTo(300, 226, 280, 236);
+    ctx.moveTo(148, 208);
+    ctx.quadraticCurveTo(184, 195, 214, 208);
+    ctx.moveTo(364, 208);
+    ctx.quadraticCurveTo(328, 195, 298, 208);
     ctx.stroke();
   }
 
-  if (spec.glasses) {
-    ctx.strokeStyle = '#d4dce6';
-    ctx.lineWidth = 3.2;
-    ctx.strokeRect(184, 246, 56, 36);
-    ctx.strokeRect(272, 246, 56, 36);
-    ctx.beginPath();
-    ctx.moveTo(240, 263);
-    ctx.lineTo(272, 263);
-    ctx.stroke();
-  }
-
-  ctx.fillStyle = 'rgba(130, 80, 65, 0.35)';
+  // Subtle nose shadow
+  ctx.fillStyle = 'rgba(130, 80, 65, 0.36)';
   ctx.beginPath();
-  ctx.moveTo(256, 290);
-  ctx.lineTo(251, 306);
-  ctx.lineTo(260, 305);
+  ctx.moveTo(256, 286);
+  ctx.lineTo(249, 310);
+  ctx.lineTo(262, 308);
   ctx.closePath();
   ctx.fill();
 
-  ctx.strokeStyle = '#472a28';
-  ctx.lineWidth = 2.6;
+  // Mouth
+  ctx.strokeStyle = '#4a2a28';
+  ctx.lineWidth = 3.5;
   ctx.beginPath();
   if (id === 'mayuri' || id === 'faris') {
-    ctx.arc(256, 326, 9, 0.15, Math.PI - 0.15);
+    ctx.arc(256, 344, 13, 0.15, Math.PI - 0.15);
   } else if (id === 'okabe') {
-    ctx.moveTo(240, 330);
-    ctx.quadraticCurveTo(258, 334, 273, 324);
+    ctx.moveTo(234, 348);
+    ctx.quadraticCurveTo(258, 354, 280, 340);
   } else {
-    ctx.moveTo(243, 330);
-    ctx.quadraticCurveTo(256, 332, 269, 329);
+    ctx.moveTo(238, 348);
+    ctx.quadraticCurveTo(256, 351, 274, 347);
   }
   ctx.stroke();
 
   if (spec.stubble) {
-    ctx.fillStyle = 'rgba(40, 34, 32, 0.25)';
-    for (let i = 0; i < 14; i++) {
-      const sx = 242 + (i % 7) * 4.5;
-      const sy = 352 + Math.floor(i / 7) * 5;
-      ctx.fillRect(sx, sy, 2, 2);
+    ctx.fillStyle = 'rgba(40, 34, 32, 0.28)';
+    for (let i = 0; i < 16; i++) {
+      const sx = 232 + (i % 8) * 6.5;
+      const sy = 382 + Math.floor(i / 8) * 7;
+      ctx.fillRect(sx, sy, 2.6, 2.6);
     }
   }
 
@@ -228,401 +189,671 @@ function createAnimeFaceTexture(id: CharacterId): THREE.CanvasTexture {
   return tex;
 }
 
-function buildAnimeHead(
+function createSculptedAnimeHeadGeo(): THREE.BufferGeometry {
+  // Sphere sculpted into an anime chin/jaw + planar front UV projection for crisp eyes/mouth
+  const geo = new THREE.SphereGeometry(0.175, 28, 22);
+  const pos = geo.attributes.position;
+  const uv = geo.attributes.uv;
+
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+
+    // Taper lower jawline into anime chin
+    if (y < 0) {
+      const t = Math.min(1, -y / 0.175);
+      x *= 1.0 - t * 0.34;
+      z *= 1.0 - t * 0.22;
+      y *= 1.08;
+      if (z > 0.04) z += t * 0.015;
+    } else {
+      x *= 0.96;
+    }
+
+    pos.setXYZ(i, x, y, z);
+
+    // Planar front UV so face texture maps undistorted on +Z face, skin tone on sides/back
+    if (z > 0.01) {
+      const u = THREE.MathUtils.clamp(0.5 + x / 0.27, 0.04, 0.96);
+      const v = THREE.MathUtils.clamp(0.5 + y / 0.32, 0.04, 0.96);
+      uv.setXY(i, u, v);
+    } else {
+      // Sample solid skin corner
+      uv.setXY(i, 0.04, 0.95);
+    }
+  }
+
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function addHairStrand(
+  parent: THREE.Object3D,
+  points: [number, number, number][],
+  radius: number,
+  mat: THREE.Material
+): THREE.Mesh {
+  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
+  const geo = new THREE.TubeGeometry(curve, 12, radius, 7, false);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.castShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function buildSculptedHead(
   id: CharacterId,
   skinColor: string,
   hairColor: string,
-  outlineThickness = 0.0034
+  outlineT: number
 ): THREE.Group {
   const headGroup = new THREE.Group();
   const faceTex = createAnimeFaceTexture(id);
+  const skinMat = createToonMaterial({ color: skinColor, outlineThickness: outlineT });
+  const hairMat = createToonMaterial({ color: hairColor, outlineThickness: outlineT });
 
-  const faceMat = createToonMaterial({
-    map: faceTex,
-    color: '#ffffff',
-    outlineThickness
-  });
-  const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.185, 22, 18), faceMat);
-  headMesh.scale.set(0.95, 1.04, 0.96);
-  headMesh.rotation.y = -Math.PI / 2;
+  const headMesh = new THREE.Mesh(
+    createSculptedAnimeHeadGeo(),
+    createToonMaterial({ map: faceTex, color: '#ffffff', outlineThickness: outlineT })
+  );
   headMesh.castShadow = true;
   headGroup.add(headMesh);
 
-  const neck = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.065, 0.075, 0.14, 12),
-    createToonMaterial({ color: skinColor, outlineThickness })
-  );
-  neck.position.set(0, -0.19, 0);
+  // Sculpted ears
+  for (const sx of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), skinMat);
+    ear.scale.set(0.45, 1.1, 0.7);
+    ear.position.set(sx * 0.168, -0.02, -0.01);
+    headGroup.add(ear);
+  }
+
+  // Slender neck
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.066, 0.14, 12), skinMat);
+  neck.position.set(0, -0.2, -0.01);
   headGroup.add(neck);
 
-  const hairMat = createToonMaterial({ color: hairColor, outlineThickness });
-
-  const hairCrown = new THREE.Mesh(
-    new THREE.SphereGeometry(0.198, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.62),
+  // Base hair skull cap
+  const hairCap = new THREE.Mesh(
+    new THREE.SphereGeometry(0.186, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.62),
     hairMat
   );
-  hairCrown.position.set(0, 0.025, -0.015);
-  hairCrown.rotation.x = -0.25;
-  hairCrown.castShadow = true;
-  headGroup.add(hairCrown);
+  hairCap.position.set(0, 0.02, -0.018);
+  hairCap.rotation.x = -0.28;
+  hairCap.castShadow = true;
+  headGroup.add(hairCap);
 
-  for (const bx of [-0.09, 0, 0.09]) {
-    const bang = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.14, 5), hairMat);
-    bang.position.set(bx, 0.1, 0.155);
-    bang.rotation.x = Math.PI + 0.18;
-    bang.rotation.z = bx * -1.4;
-    headGroup.add(bang);
+  // Curved anime forehead bangs (5 volumetric strands)
+  for (const bx of [-0.11, -0.055, 0, 0.055, 0.11]) {
+    addHairStrand(
+      headGroup,
+      [
+        [bx * 0.85, 0.165, 0.06],
+        [bx, 0.13, 0.165],
+        [bx * 1.08, 0.045, 0.175]
+      ],
+      0.026,
+      hairMat
+    );
   }
 
+  // Cheek-framing volumetric side locks
   for (const sx of [-1, 1]) {
-    const lock = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.16, 4, 8), hairMat);
-    lock.position.set(sx * 0.16, -0.02, 0.07);
-    lock.rotation.z = sx * 0.12;
-    headGroup.add(lock);
+    addHairStrand(
+      headGroup,
+      [
+        [sx * 0.15, 0.1, 0.06],
+        [sx * 0.168, -0.02, 0.095],
+        [sx * 0.145, -0.15, 0.085]
+      ],
+      0.028,
+      hairMat
+    );
   }
 
+  // 3D Glasses for Daru & Moeka
+  if (id === 'daru' || id === 'moeka') {
+    const frameMat = createToonMaterial({ color: '#d8e0eb', outlineThickness: 0.0012 });
+    for (const gx of [-0.065, 0.065]) {
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.006, 6, 14), frameMat);
+      rim.position.set(gx, 0.01, 0.174);
+      headGroup.add(rim);
+    }
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.008, 0.008), frameMat);
+    bridge.position.set(0, 0.015, 0.176);
+    headGroup.add(bridge);
+  }
+
+  // Character-specific 3D hair & headwear
   if (id === 'okabe') {
-    for (const [ax, ay, az, rz] of [
-      [-0.08, 0.21, -0.04, 0.35],
-      [0.0, 0.23, -0.06, 0.05],
-      [0.09, 0.2, -0.05, -0.38]
-    ]) {
-      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.16, 5), hairMat);
-      spike.position.set(ax, ay, az);
-      spike.rotation.z = rz;
-      spike.rotation.x = -0.3;
-      headGroup.add(spike);
+    const spikes: [number, number, number, number, number, number][] = [
+      [-0.1, 0.17, 0.02, -0.14, 0.27, -0.05],
+      [0, 0.18, 0.0, 0, 0.29, -0.07],
+      [0.1, 0.17, 0.02, 0.14, 0.27, -0.05],
+      [-0.08, 0.12, -0.12, -0.13, 0.21, -0.22],
+      [0.08, 0.12, -0.12, 0.13, 0.21, -0.22]
+    ];
+    for (const [x1, y1, z1, x2, y2, z2] of spikes) {
+      addHairStrand(
+        headGroup,
+        [
+          [x1, y1, z1],
+          [(x1 + x2) * 0.5, (y1 + y2) * 0.5 + 0.015, (z1 + z2) * 0.5],
+          [x2, y2, z2]
+        ],
+        0.024,
+        hairMat
+      );
     }
   } else if (id === 'kurisu' || id === 'moeka') {
-    const backCascade = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.21, 0.56, 14), hairMat);
-    backCascade.scale.set(1.0, 1.0, 0.52);
-    backCascade.position.set(0, -0.22, -0.11);
-    headGroup.add(backCascade);
-    const frontStrand = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, 0.28, 4, 8), hairMat);
-    frontStrand.position.set(-0.14, -0.22, 0.09);
-    headGroup.add(frontStrand);
+    // Long flowing back strands
+    for (let i = -3; i <= 3; i++) {
+      const bx = i * 0.052;
+      addHairStrand(
+        headGroup,
+        [
+          [bx, 0.1, -0.12],
+          [bx * 1.15, -0.16, -0.17],
+          [bx * 1.2, -0.45, -0.15]
+        ],
+        0.038,
+        hairMat
+      );
+    }
+    // Iconic front shoulder strands
+    for (const sx of [-1, 1]) {
+      addHairStrand(
+        headGroup,
+        [
+          [sx * 0.14, 0.06, 0.08],
+          [sx * 0.15, -0.16, 0.11],
+          [sx * 0.12, -0.34, 0.1]
+        ],
+        0.022,
+        hairMat
+      );
+    }
   } else if (id === 'mayuri') {
-    const bob = new THREE.Mesh(new THREE.SphereGeometry(0.205, 16, 12), hairMat);
-    bob.scale.set(1.05, 0.88, 1.0);
-    bob.position.set(0, -0.03, -0.04);
-    headGroup.add(bob);
-
-    const hatMat = createToonMaterial({ color: '#8abce0', outlineThickness });
-    const ribbonMat = createToonMaterial({ color: '#f2bfd1', outlineThickness });
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.31, 0.06, 18), hatMat);
-    brim.position.set(0, 0.14, -0.01);
-    brim.rotation.x = -0.14;
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), hatMat);
-    dome.position.set(0, 0.15, -0.01);
-    dome.rotation.x = -0.14;
-    const ribbon = new THREE.Mesh(new THREE.CylinderGeometry(0.208, 0.215, 0.045, 16), ribbonMat);
-    ribbon.position.set(0, 0.16, -0.01);
-    ribbon.rotation.x = -0.14;
-    headGroup.add(brim, dome, ribbon);
+    for (let i = -3; i <= 3; i++) {
+      const bx = i * 0.052;
+      addHairStrand(
+        headGroup,
+        [
+          [bx, 0.08, -0.11],
+          [bx * 1.18, -0.06, -0.15],
+          [bx * 1.25, -0.15, -0.1]
+        ],
+        0.036,
+        hairMat
+      );
+    }
+    // Sculpted cloche sunhat + pink ribbon (Reference Image 2)
+    const hatMat = createToonMaterial({ color: '#8bbce0', outlineThickness: outlineT });
+    const ribbonMat = createToonMaterial({ color: '#f2bfd1', outlineThickness: outlineT });
+    const hatPts = [
+      new THREE.Vector2(0.0, 0.25),
+      new THREE.Vector2(0.14, 0.23),
+      new THREE.Vector2(0.195, 0.14),
+      new THREE.Vector2(0.29, 0.08)
+    ];
+    const hat = new THREE.Mesh(new THREE.LatheGeometry(hatPts, 24), hatMat);
+    hat.position.set(0, 0.03, -0.015);
+    hat.rotation.x = -0.14;
+    const ribbon = new THREE.Mesh(new THREE.TorusGeometry(0.198, 0.018, 8, 22), ribbonMat);
+    ribbon.rotation.x = Math.PI / 2 - 0.14;
+    ribbon.position.set(0, 0.16, -0.02);
+    headGroup.add(hat, ribbon);
   } else if (id === 'luka') {
-    const bob = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.21, 0.24, 14), hairMat);
-    bob.scale.set(1.05, 1.0, 0.72);
-    bob.position.set(0, -0.07, -0.06);
+    for (let i = -3; i <= 3; i++) {
+      const bx = i * 0.05;
+      addHairStrand(
+        headGroup,
+        [
+          [bx, 0.09, -0.1],
+          [bx * 1.12, -0.06, -0.15],
+          [bx * 1.15, -0.16, -0.1]
+        ],
+        0.035,
+        hairMat
+      );
+    }
     const clip = new THREE.Mesh(
-      new THREE.BoxGeometry(0.06, 0.025, 0.03),
-      createToonMaterial({ color: '#d9e0ea', outlineThickness: 0.0015 })
+      new THREE.BoxGeometry(0.055, 0.02, 0.02),
+      createToonMaterial({ color: '#e2e8f0', outlineThickness: 0.0012 })
     );
-    clip.position.set(-0.11, 0.14, 0.13);
-    clip.rotation.z = -0.35;
-    headGroup.add(bob, clip);
+    clip.position.set(-0.1, 0.135, 0.13);
+    clip.rotation.z = -0.32;
+    const choker = new THREE.Mesh(
+      new THREE.TorusGeometry(0.062, 0.008, 6, 16),
+      createToonMaterial({ color: '#1b1d22', outlineThickness: 0.0012 })
+    );
+    choker.rotation.x = Math.PI / 2;
+    choker.position.set(0, -0.19, -0.01);
+    headGroup.add(clip, choker);
   } else if (id === 'faris') {
-    const bandMat = createToonMaterial({ color: '#1f2029', outlineThickness });
+    const bandMat = createToonMaterial({ color: '#1e1f28', outlineThickness: outlineT });
     const innerMat = createToonMaterial({ color: '#ff96cd', outlineThickness: 0.0015 });
     for (const sx of [-1, 1]) {
-      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.13, 4), bandMat);
-      ear.position.set(sx * 0.13, 0.24, 0.02);
-      ear.rotation.z = -sx * 0.25;
-      const inner = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.08, 4), innerMat);
-      inner.position.set(sx * 0.13, 0.23, 0.045);
-      inner.rotation.z = -sx * 0.25;
-      const twin = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.42, 4, 8), hairMat);
-      twin.position.set(sx * 0.23, -0.1, -0.04);
-      twin.rotation.z = sx * 0.18;
-      headGroup.add(ear, inner, twin);
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.125, 4), bandMat);
+      ear.position.set(sx * 0.13, 0.22, 0.02);
+      ear.rotation.z = -sx * 0.26;
+      const inner = new THREE.Mesh(new THREE.ConeGeometry(0.034, 0.075, 4), innerMat);
+      inner.position.set(sx * 0.13, 0.21, 0.045);
+      inner.rotation.z = -sx * 0.26;
+      headGroup.add(ear, inner);
+      // Long curved pink twin-tails
+      addHairStrand(
+        headGroup,
+        [
+          [sx * 0.16, 0.11, -0.04],
+          [sx * 0.27, -0.08, -0.08],
+          [sx * 0.24, -0.4, -0.06]
+        ],
+        0.046,
+        hairMat
+      );
     }
   } else if (id === 'suzuha') {
     for (const sx of [-1, 1]) {
-      const braid = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.28, 4, 8), hairMat);
-      braid.position.set(sx * 0.18, -0.16, 0.06);
-      braid.rotation.z = sx * 0.08;
-      headGroup.add(braid);
+      addHairStrand(
+        headGroup,
+        [
+          [sx * 0.15, 0.04, 0.0],
+          [sx * 0.17, -0.16, 0.07],
+          [sx * 0.15, -0.34, 0.09]
+        ],
+        0.032,
+        hairMat
+      );
     }
   } else if (id === 'daru') {
-    const capMat = createToonMaterial({ color: '#e8b648', outlineThickness });
-    const capDome = new THREE.Mesh(new THREE.SphereGeometry(0.205, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), capMat);
-    capDome.position.set(0, 0.08, 0);
-    const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.03, 14, 1, false, -0.8, 1.6), capMat);
-    visor.position.set(0, 0.11, 0.09);
+    const capMat = createToonMaterial({ color: '#e8b648', outlineThickness: outlineT });
+    const capDome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.195, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5),
+      capMat
+    );
+    capDome.position.set(0, 0.07, 0);
+    const visor = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.21, 0.21, 0.025, 16, 1, false, -0.85, 1.7),
+      capMat
+    );
+    visor.position.set(0, 0.1, 0.09);
     visor.rotation.x = 0.12;
     headGroup.add(capDome, visor);
+    for (const sx of [-1, 1]) {
+      addHairStrand(
+        headGroup,
+        [
+          [sx * 0.16, 0.04, -0.02],
+          [sx * 0.23, -0.02, -0.04],
+          [sx * 0.21, -0.08, -0.06]
+        ],
+        0.032,
+        hairMat
+      );
+    }
   }
 
   return headGroup;
 }
 
-export function createOkabeRig(): PlayerRig {
-  const group = new THREE.Group();
-  const fallbackGroup = new THREE.Group();
-  group.add(fallbackGroup);
-  group.add(createContactShadowDisc(0.42));
+function buildArticulatedHumanoid(
+  id: CharacterId,
+  skinColor: string,
+  hairColor: string,
+  torsoColor: string,
+  legColor: string,
+  armColor: string,
+  shoeColor: string,
+  widthScale = 1.0,
+  heightScale = 1.0,
+  outlineT = 0.0032
+): { root: THREE.Group; joints: HumanoidJoints } {
+  const root = new THREE.Group();
+  root.scale.set(widthScale, heightScale, widthScale);
 
-  const outlineT = 0.0034;
+  const skinMat = createToonMaterial({ color: skinColor, outlineThickness: outlineT });
+  const torsoMat = createToonMaterial({ color: torsoColor, outlineThickness: outlineT });
+  const legMat = createToonMaterial({ color: legColor, outlineThickness: outlineT });
+  const armMat = createToonMaterial({ color: armColor, outlineThickness: outlineT });
+  const shoeMat = createToonMaterial({ color: shoeColor, outlineThickness: outlineT });
 
-  const pantsMat = createToonMaterial({ color: '#3b332b', outlineThickness: outlineT });
-  const coatMat = createToonMaterial({ color: '#edf0f5', outlineThickness: outlineT });
-  const shirtMat = createToonMaterial({ color: '#7d8287', outlineThickness: outlineT });
-  const skinMat = createToonMaterial({ color: '#f2d3be', outlineThickness: outlineT });
-  const shoeMat = createToonMaterial({ color: '#1b1c21', outlineThickness: outlineT });
-
-  const leftLeg = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.58, 4, 10), pantsMat);
-  leftLeg.position.set(-0.115, 0.42, 0);
-  leftLeg.castShadow = true;
-  fallbackGroup.add(leftLeg);
-
-  const rightLeg = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.58, 4, 10), pantsMat);
-  rightLeg.position.set(0.115, 0.42, 0);
-  rightLeg.castShadow = true;
-  fallbackGroup.add(rightLeg);
-
-  const leftShoe = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.09, 0.26), shoeMat);
-  leftShoe.position.set(0, -0.36, 0.04);
-  leftLeg.add(leftShoe);
-
-  const rightShoe = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.09, 0.26), shoeMat);
-  rightShoe.position.set(0, -0.36, 0.04);
-  rightLeg.add(rightShoe);
-
-  const innerTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.16, 0.62, 12), shirtMat);
-  innerTorso.scale.set(1.2, 1.0, 0.72);
-  innerTorso.position.set(0, 1.14, 0.02);
-  innerTorso.castShadow = true;
-  fallbackGroup.add(innerTorso);
-
-  const coatBack = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.21, 0.22, 0.64, 12, 1, false, Math.PI * 0.55, Math.PI * 0.9),
-    coatMat
+  // Ground contact shadow disc
+  const shadowDisc = new THREE.Mesh(
+    new THREE.CircleGeometry(0.36, 18),
+    disableOutline(
+      new THREE.MeshBasicMaterial({ color: '#080a0f', transparent: true, opacity: 0.32, depthWrite: false })
+    )
   );
-  coatBack.scale.set(1.2, 1.0, 0.78);
-  coatBack.position.set(0, 1.13, -0.01);
-  coatBack.castShadow = true;
-  fallbackGroup.add(coatBack);
+  shadowDisc.rotation.x = -Math.PI / 2;
+  shadowDisc.position.y = 0.02;
+  root.add(shadowDisc);
 
-  for (const sx of [-1, 1]) {
-    const lapel = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.62, 0.16), coatMat);
-    lapel.position.set(sx * 0.17, 1.13, 0.04);
-    lapel.castShadow = true;
-    fallbackGroup.add(lapel);
-  }
+  // Hips / Pelvis root at y = 0.88
+  const hips = new THREE.Group();
+  hips.position.set(0, 0.88, 0);
+  root.add(hips);
 
-  const coatTail = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.21, 0.28, 0.48, 12, 1, false, Math.PI * 0.65, Math.PI * 0.7),
-    coatMat
+  const pelvis = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.14, 0.15, 0.16, 14),
+    id === 'kurisu' || id === 'suzuha' ? createToonMaterial({ color: '#22252e', outlineThickness: outlineT }) : legMat
   );
-  coatTail.scale.set(1.18, 1.0, 0.78);
-  coatTail.position.set(0, 0.64, -0.04);
-  coatTail.rotation.x = 0.12;
-  coatTail.castShadow = true;
-  fallbackGroup.add(coatTail);
+  pelvis.scale.set(1.15, 1.0, 0.72);
+  pelvis.castShadow = true;
+  hips.add(pelvis);
 
-  const leftArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.46, 4, 8), coatMat);
-  leftArm.position.set(-0.31, 1.14, 0);
-  leftArm.castShadow = true;
-  const lHand = new THREE.Mesh(new THREE.SphereGeometry(0.058, 8, 8), skinMat);
-  lHand.position.set(0, -0.31, 0);
-  leftArm.add(lHand);
-  fallbackGroup.add(leftArm);
+  // Sculpted Lathe torso
+  const torso = new THREE.Group();
+  torso.position.set(0, 0.06, 0);
+  hips.add(torso);
 
-  const rightArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.46, 4, 8), coatMat);
-  rightArm.position.set(0.31, 1.14, 0);
-  rightArm.castShadow = true;
-  const rHand = new THREE.Mesh(new THREE.SphereGeometry(0.058, 8, 8), skinMat);
-  rHand.position.set(0, -0.31, 0);
-  rightArm.add(rHand);
-  fallbackGroup.add(rightArm);
+  const torsoPts = [
+    new THREE.Vector2(0.135, 0),
+    new THREE.Vector2(0.125, 0.16),
+    new THREE.Vector2(0.165, 0.42),
+    new THREE.Vector2(0.15, 0.52),
+    new THREE.Vector2(0.06, 0.56)
+  ];
+  const chest = new THREE.Mesh(new THREE.LatheGeometry(torsoPts, 18), torsoMat);
+  chest.scale.set(1.18, 1.0, 0.74);
+  chest.castShadow = true;
+  torso.add(chest);
 
-  const headGroup = buildAnimeHead('okabe', '#f2d3be', '#1b1a1f', outlineT);
-  headGroup.position.set(0, 1.69, 0);
-  fallbackGroup.add(headGroup);
+  const headGroup = buildSculptedHead(id, skinColor, hairColor, outlineT);
+  headGroup.position.set(0, 0.72, 0.01);
+  torso.add(headGroup);
 
-  const { quad: cutoutQuad, mat: cutoutMat, depthMat } = buildCutoutQuad(1.86);
-  group.add(cutoutQuad);
+  // Articulated Arms (Shoulder -> Upper Arm -> Elbow -> Forearm -> Hand)
+  const makeArm = (sx: number) => {
+    const shoulder = new THREE.Group();
+    shoulder.position.set(sx * 0.22, 0.47, 0);
+    torso.add(shoulder);
 
-  let frontTex: THREE.Texture | undefined;
-  let backTex: THREE.Texture | undefined;
+    const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.22, 4, 10), armMat);
+    upper.position.set(0, -0.14, 0);
+    upper.castShadow = true;
+    shoulder.add(upper);
 
-  const rig: PlayerRig = {
-    group,
-    leftLeg,
-    rightLeg,
-    leftArm,
-    rightArm,
-    coatTail,
-    fallbackGroup,
-    cutoutQuad,
-    depthMat
+    const elbow = new THREE.Group();
+    elbow.position.set(0, -0.27, 0);
+    shoulder.add(elbow);
+
+    const forearmMat = id === 'mayuri' || id === 'faris' || id === 'daru' || id === 'braun' ? skinMat : armMat;
+    const lower = new THREE.Mesh(new THREE.CapsuleGeometry(0.044, 0.2, 4, 10), forearmMat);
+    lower.position.set(0, -0.12, 0);
+    lower.castShadow = true;
+    elbow.add(lower);
+
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.046, 10, 8), skinMat);
+    hand.position.set(0, -0.26, 0);
+    elbow.add(hand);
+
+    return { shoulder, elbow, hand };
   };
 
-  charTexLoader.load('/assets/characters/okabe_full_front.png', (tex) => {
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const aspect = tex.image.width / tex.image.height;
-    cutoutQuad.scale.x = aspect / 0.54;
-    frontTex = tex;
-    rig.frontTex = frontTex;
-    cutoutMat.map = tex;
-    cutoutMat.needsUpdate = true;
-    depthMat.map = tex;
-    depthMat.needsUpdate = true;
-    cutoutQuad.visible = true;
-    fallbackGroup.visible = false;
-  });
+  const lArm = makeArm(-1);
+  const rArm = makeArm(1);
 
-  charTexLoader.load('/assets/characters/okabe_full_back.png', (tex) => {
-    tex.colorSpace = THREE.SRGBColorSpace;
-    backTex = tex;
-    rig.backTex = backTex;
-  });
+  // Articulated Legs (Hip -> Thigh -> Knee -> Shin -> Foot)
+  const makeLeg = (sx: number) => {
+    const hip = new THREE.Group();
+    hip.position.set(sx * 0.1, -0.04, 0);
+    hips.add(hip);
 
-  return rig;
-}
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.3, 4, 12), legMat);
+    thigh.position.set(0, -0.2, 0);
+    thigh.castShadow = true;
+    hip.add(thigh);
 
-export function updateOkabeBillboard(
-  rig: PlayerRig,
-  camYaw: number,
-  playerRotY: number,
-  walkPhase: number,
-  isMoving: boolean,
-  isSprinting: boolean
-): void {
-  if (!rig.cutoutQuad || !rig.cutoutQuad.visible) return;
-  // Counter-rotate local quad so it always faces the orbit camera horizontally
-  rig.cutoutQuad.rotation.y = camYaw - playerRotY;
+    const knee = new THREE.Group();
+    knee.position.set(0, -0.4, 0);
+    hip.add(knee);
 
-  const facingDot = Math.cos(playerRotY - camYaw);
-  const mat = rig.cutoutQuad.material as THREE.MeshToonMaterial;
-  const wantTex = facingDot < 0.15 && rig.backTex ? rig.backTex : rig.frontTex;
-  if (wantTex && mat.map !== wantTex) {
-    mat.map = wantTex;
-    mat.needsUpdate = true;
-    if (rig.depthMat) {
-      rig.depthMat.map = wantTex;
-      rig.depthMat.needsUpdate = true;
+    const shinMat = id === 'kurisu' ? createToonMaterial({ color: '#2b2428', outlineThickness: outlineT }) : legMat;
+    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.056, 0.3, 4, 12), shinMat);
+    shin.position.set(0, -0.19, 0);
+    shin.castShadow = true;
+    knee.add(shin);
+
+    // Sculpted 3D footwear flush at y ≈ -0.44 (world y = 0)
+    const shoe = new THREE.Mesh(new THREE.CapsuleGeometry(0.058, 0.12, 4, 10), shoeMat);
+    shoe.rotation.x = Math.PI / 2;
+    shoe.position.set(0, -0.39, 0.045);
+    shoe.castShadow = true;
+    knee.add(shoe);
+
+    return { hip, knee };
+  };
+
+  const lLeg = makeLeg(-1);
+  const rLeg = makeLeg(1);
+
+  const coatPanels: THREE.Object3D[] = [];
+
+  // Iconic tailored 3D outfits
+  if (id === 'okabe') {
+    const coatMat = createToonMaterial({ color: '#edf0f5', outlineThickness: outlineT });
+    for (const sx of [-1, 1]) {
+      const lapel = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.52, 0.14), coatMat);
+      lapel.position.set(sx * 0.135, 0.27, 0.045);
+      lapel.castShadow = true;
+      torso.add(lapel);
+
+      const frontSkirt = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.44, 0.05), coatMat);
+      frontSkirt.position.set(sx * 0.13, -0.2, 0.08);
+      frontSkirt.castShadow = true;
+      hips.add(frontSkirt);
+      coatPanels.push(frontSkirt);
     }
+    const backSkirt = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.24, 0.48, 12, 1, false, Math.PI * 0.65, Math.PI * 0.7),
+      coatMat
+    );
+    backSkirt.scale.set(1.16, 1.0, 0.76);
+    backSkirt.position.set(0, -0.21, -0.02);
+    backSkirt.castShadow = true;
+    hips.add(backSkirt);
+    coatPanels.push(backSkirt);
+  } else if (id === 'kurisu') {
+    const tie = new THREE.Mesh(
+      new THREE.BoxGeometry(0.045, 0.32, 0.03),
+      createToonMaterial({ color: '#b82525', outlineThickness: outlineT })
+    );
+    tie.position.set(0, 0.3, 0.125);
+    const jacketMat = createToonMaterial({ color: '#c4ae88', outlineThickness: outlineT });
+    for (const sx of [-1, 1]) {
+      const strap = new THREE.Mesh(
+        new THREE.TorusGeometry(0.058, 0.012, 6, 12),
+        createToonMaterial({ color: '#3b2424', outlineThickness: 0.0015 })
+      );
+      strap.rotation.x = Math.PI / 2;
+      strap.position.set(0, -0.14, 0);
+      (sx < 0 ? lArm.shoulder : rArm.shoulder).add(strap);
+
+      const jacketSide = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.42, 0.14), jacketMat);
+      jacketSide.position.set(sx * 0.17, 0.24, -0.01);
+      torso.add(jacketSide);
+    }
+    // Knee-high cuffed boots
+    const bootMat = createToonMaterial({ color: '#2b221e', outlineThickness: outlineT });
+    for (const k of [lLeg.knee, rLeg.knee]) {
+      const bootShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.06, 0.28, 12), bootMat);
+      bootShaft.position.set(0, -0.24, 0);
+      k.add(bootShaft);
+    }
+  } else if (id === 'mayuri') {
+    const dressMat = createToonMaterial({ color: '#7cc6f0', outlineThickness: outlineT });
+    const skirtPts = [
+      new THREE.Vector2(0.15, 0.05),
+      new THREE.Vector2(0.24, -0.14),
+      new THREE.Vector2(0.32, -0.36)
+    ];
+    const skirt = new THREE.Mesh(new THREE.LatheGeometry(skirtPts, 20), dressMat);
+    skirt.castShadow = true;
+    hips.add(skirt);
+    coatPanels.push(skirt);
+    const bow = new THREE.Mesh(
+      new THREE.BoxGeometry(0.12, 0.06, 0.04),
+      createToonMaterial({ color: '#263452', outlineThickness: 0.0015 })
+    );
+    bow.position.set(0, 0.44, 0.12);
+    torso.add(bow);
+  } else if (id === 'luka') {
+    const hakamaMat = createToonMaterial({ color: '#bf2626', outlineThickness: outlineT });
+    const hakamaPts = [
+      new THREE.Vector2(0.155, 0.04),
+      new THREE.Vector2(0.21, -0.25),
+      new THREE.Vector2(0.25, -0.68)
+    ];
+    const hakama = new THREE.Mesh(new THREE.LatheGeometry(hakamaPts, 20), hakamaMat);
+    hakama.castShadow = true;
+    hips.add(hakama);
+    coatPanels.push(hakama);
+  } else if (id === 'faris') {
+    const skirtMat = createToonMaterial({ color: '#21222e', outlineThickness: outlineT });
+    const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.34, 0.4, 18), skirtMat);
+    skirt.position.set(0, -0.16, 0);
+    const apron = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, 0.34, 0.04),
+      createToonMaterial({ color: '#ffffff', outlineThickness: outlineT })
+    );
+    apron.position.set(0, -0.12, 0.17);
+    hips.add(skirt, apron);
+    coatPanels.push(skirt);
+  } else if (id === 'moeka') {
+    const phone = new THREE.Mesh(
+      new THREE.BoxGeometry(0.065, 0.12, 0.025),
+      createToonMaterial({ color: '#9cd1ff', emissive: '#4ea8ff', emissiveIntensity: 1.4, noOutline: true })
+    );
+    phone.position.set(0, -0.02, 0.05);
+    rArm.hand.add(phone);
   }
 
-  // Fluid 3D anime stride bounce + cadence tilt
-  rig.cutoutQuad.position.y = isMoving ? Math.abs(Math.sin(walkPhase)) * (isSprinting ? 0.08 : 0.048) : 0;
-  rig.cutoutQuad.rotation.z = isMoving ? Math.sin(walkPhase) * (isSprinting ? 0.045 : 0.025) : 0;
+  return {
+    root,
+    joints: {
+      hips,
+      torso,
+      headGroup,
+      leftShoulder: lArm.shoulder,
+      leftElbow: lArm.elbow,
+      rightShoulder: rArm.shoulder,
+      rightElbow: rArm.elbow,
+      leftHip: lLeg.hip,
+      leftKnee: lLeg.knee,
+      rightHip: rLeg.hip,
+      rightKnee: rLeg.knee,
+      coatPanels
+    }
+  };
+}
+
+export function animateHumanoid(
+  joints: HumanoidJoints,
+  walkPhase: number,
+  isMoving: boolean,
+  isSprinting: boolean,
+  onGround: boolean,
+  elapsed: number
+): void {
+  if (!onGround) {
+    joints.hips.position.y = 0.88;
+    joints.leftHip.rotation.x = -0.45;
+    joints.leftKnee.rotation.x = 0.85;
+    joints.rightHip.rotation.x = 0.25;
+    joints.rightKnee.rotation.x = 0.4;
+    joints.leftShoulder.rotation.x = -0.5;
+    joints.rightShoulder.rotation.x = -0.5;
+    return;
+  }
+
+  if (isMoving) {
+    const stride = isSprinting ? 0.82 : 0.56;
+    const s = Math.sin(walkPhase);
+    const c = Math.cos(walkPhase);
+
+    // Pelvis bounce + hip sway
+    joints.hips.position.y = 0.88 + Math.abs(c) * (isSprinting ? 0.055 : 0.032);
+    joints.torso.rotation.x = isSprinting ? 0.18 : 0.06;
+    joints.torso.rotation.y = s * 0.09;
+
+    // Legs & realistic knee bend
+    joints.leftHip.rotation.x = s * stride;
+    joints.rightHip.rotation.x = -s * stride;
+    joints.leftKnee.rotation.x = Math.max(0, -s * 0.78 + 0.15);
+    joints.rightKnee.rotation.x = Math.max(0, s * 0.78 + 0.15);
+
+    // Arms & elbow flex
+    joints.leftShoulder.rotation.x = -s * stride * 0.75;
+    joints.rightShoulder.rotation.x = s * stride * 0.75;
+    joints.leftElbow.rotation.x = -0.32 - Math.max(0, s * 0.35);
+    joints.rightElbow.rotation.x = -0.32 - Math.max(0, -s * 0.35);
+
+    for (const panel of joints.coatPanels) {
+      panel.rotation.x = 0.08 + Math.abs(s) * (isSprinting ? 0.26 : 0.12);
+    }
+  } else {
+    // Calm anime idle breathing
+    const breath = Math.sin(elapsed * 2.1);
+    joints.hips.position.y = 0.88 + breath * 0.006;
+    joints.torso.rotation.x = 0;
+    joints.torso.rotation.y = 0;
+    joints.leftHip.rotation.x = 0;
+    joints.rightHip.rotation.x = 0;
+    joints.leftKnee.rotation.x = 0;
+    joints.rightKnee.rotation.x = 0;
+    joints.leftShoulder.rotation.x = breath * 0.03;
+    joints.rightShoulder.rotation.x = -breath * 0.03;
+    joints.leftElbow.rotation.x = -0.14;
+    joints.rightElbow.rotation.x = -0.14;
+    for (const panel of joints.coatPanels) {
+      panel.rotation.x = 0.02 + Math.abs(breath) * 0.02;
+    }
+  }
+}
+
+export function createOkabeRig(): PlayerRig {
+  const { root, joints } = buildArticulatedHumanoid(
+    'okabe',
+    '#f3d4bf',
+    '#1b1a1f',
+    '#7d8287',
+    '#3b332b',
+    '#edf0f5',
+    '#1b1c21',
+    1.0,
+    1.0,
+    0.0032
+  );
+  return { group: root, joints };
 }
 
 export function createNpcActor(id: Exclude<CharacterId, 'okabe'>): NpcActor {
   const def = CHARACTERS[id];
-  const group = new THREE.Group();
-  const scale = def.heightScale;
-  const outlineT = 0.0034;
-
-  const outfitMat = createToonMaterial({ color: def.outfitColor, outlineThickness: outlineT });
-  const accentMat = createToonMaterial({ color: def.accentColor, outlineThickness: outlineT });
-  const skinMat = createToonMaterial({ color: def.skinColor, outlineThickness: outlineT });
-  const darkMat = createToonMaterial({ color: '#1b1f29', outlineThickness: outlineT });
-
-  const bodyRoot = new THREE.Group();
-  const wScale = id === 'daru' ? 1.24 : id === 'braun' ? 1.16 : 0.94;
-  bodyRoot.scale.set(wScale, scale, id === 'daru' ? 1.18 : 0.94);
-  group.add(bodyRoot);
-  group.add(createContactShadowDisc(id === 'daru' ? 0.52 : 0.4));
-
-  const legMat = id === 'luka' ? accentMat : id === 'mayuri' || id === 'faris' || id === 'kurisu' ? skinMat : darkMat;
-  const leftLeg = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.54, 4, 10), legMat);
-  leftLeg.position.set(-0.105, 0.39, 0);
-  leftLeg.castShadow = true;
-  bodyRoot.add(leftLeg);
-
-  const rightLeg = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.54, 4, 10), legMat);
-  rightLeg.position.set(0.105, 0.39, 0);
-  rightLeg.castShadow = true;
-  bodyRoot.add(rightLeg);
-
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.15, 0.58, 12), outfitMat);
-  torso.scale.set(1.18, 1.0, 0.7);
-  torso.position.set(0, 1.08, 0);
-  torso.castShadow = true;
-  bodyRoot.add(torso);
-
-  if (id === 'kurisu') {
-    const whiteShirt = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.16, 0.145, 0.56, 12),
-      createToonMaterial({ color: '#f2f3f5', outlineThickness: outlineT })
-    );
-    whiteShirt.scale.set(1.05, 1.0, 0.72);
-    whiteShirt.position.set(0, 1.08, 0.02);
-    const tie = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 0.03), accentMat);
-    tie.position.set(0, 1.14, 0.13);
-    const shorts = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.17, 0.24, 12), darkMat);
-    shorts.scale.set(1.15, 1.0, 0.78);
-    shorts.position.set(0, 0.72, 0);
-    bodyRoot.add(whiteShirt, tie, shorts);
-  } else if (id === 'mayuri') {
-    const dress = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.32, 0.52, 14), outfitMat);
-    dress.position.set(0, 0.76, 0);
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.03, 6, 12), darkMat);
-    collar.rotation.x = Math.PI / 2;
-    collar.position.set(0, 1.32, 0.01);
-    bodyRoot.add(dress, collar);
-  } else if (id === 'luka') {
-    const hakama = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.28, 0.64, 14), accentMat);
-    hakama.position.set(0, 0.62, 0);
-    const obi = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.12, 0.06), darkMat);
-    obi.position.set(0, 1.37, 0.03);
-    bodyRoot.add(hakama, obi);
-  } else if (id === 'faris') {
-    const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.34, 0.42, 14), darkMat);
-    skirt.position.set(0, 0.72, 0);
-    const apron = new THREE.Mesh(
-      new THREE.BoxGeometry(0.24, 0.38, 0.04),
-      createToonMaterial({ color: '#ffffff', outlineThickness: outlineT })
-    );
-    apron.position.set(0, 0.85, 0.14);
-    bodyRoot.add(skirt, apron);
-  } else if (id === 'suzuha') {
-    const shorts = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.17, 0.26, 12), darkMat);
-    shorts.scale.set(1.15, 1.0, 0.78);
-    shorts.position.set(0, 0.72, 0);
-    bodyRoot.add(shorts);
-  }
-
-  const armMat =
+  const wScale = id === 'daru' ? 1.24 : id === 'braun' ? 1.15 : 0.94;
+  const legColor =
+    id === 'luka' ? def.accentColor : id === 'mayuri' || id === 'faris' || id === 'kurisu' ? def.skinColor : '#1d212b';
+  const armColor =
     id === 'kurisu' || id === 'suzuha' || id === 'luka' || id === 'daru' || id === 'braun'
-      ? outfitMat
-      : skinMat;
+      ? def.outfitColor
+      : def.skinColor;
+  const torsoColor = id === 'kurisu' ? '#f2f3f5' : def.outfitColor;
+  const shoeColor = id === 'mayuri' ? '#edf0f5' : id === 'suzuha' ? '#3a66a8' : '#1b1d24';
 
-  const leftArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.44, 4, 8), armMat);
-  leftArm.position.set(-0.27, 1.1, 0);
-  leftArm.castShadow = true;
-  bodyRoot.add(leftArm);
+  const { root, joints } = buildArticulatedHumanoid(
+    id,
+    def.skinColor,
+    def.hairColor,
+    torsoColor,
+    legColor,
+    armColor,
+    shoeColor,
+    wScale,
+    def.heightScale,
+    0.0032
+  );
 
-  const rightArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.44, 4, 8), armMat);
-  rightArm.position.set(0.27, 1.1, 0);
-  rightArm.castShadow = true;
-  bodyRoot.add(rightArm);
-
-  if (id === 'moeka') {
-    const phone = new THREE.Mesh(
-      new THREE.BoxGeometry(0.07, 0.13, 0.03),
-      createToonMaterial({ color: '#8cc9ff', emissive: '#4ea8ff', emissiveIntensity: 1.4, noOutline: true })
-    );
-    phone.position.set(0, -0.22, 0.16);
-    rightArm.add(phone);
-  }
-
-  const headGroup = buildAnimeHead(id, def.skinColor, def.hairColor, outlineT);
-  headGroup.position.set(0, 1.62, 0);
-  bodyRoot.add(headGroup);
-
+  // Floating Nameplate + Quest Marker Sprite (never outlined)
   const markerCanvas = document.createElement('canvas');
   markerCanvas.width = 256;
   markerCanvas.height = 84;
@@ -632,47 +863,19 @@ export function createNpcActor(id: Exclude<CharacterId, 'okabe'>): NpcActor {
     new THREE.SpriteMaterial({ map: markerTexture, transparent: true, depthTest: false })
   );
   const markerSprite = new THREE.Sprite(spriteMat);
-  markerSprite.position.set(0, 2.38 * scale, 0);
-  markerSprite.scale.set(2.2, 0.72, 1);
-  group.add(markerSprite);
-
-  const { quad: cutoutQuad, mat: cutoutMat, depthMat } = buildCutoutQuad(1.82 * scale);
-  group.add(cutoutQuad);
-
-  charTexLoader.load(`/assets/characters/${id}_full.png`, (tex) => {
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const aspect = tex.image.width / tex.image.height;
-    cutoutQuad.scale.x = aspect / 0.54;
-    cutoutMat.map = tex;
-    cutoutMat.needsUpdate = true;
-    depthMat.map = tex;
-    depthMat.needsUpdate = true;
-    cutoutQuad.visible = true;
-    bodyRoot.visible = false;
-  });
+  markerSprite.position.set(0, 2.28 * def.heightScale, 0);
+  markerSprite.scale.set(2.15, 0.7, 1);
+  root.add(markerSprite);
 
   return {
     id,
-    group,
-    cutoutQuad,
-    leftLeg,
-    rightLeg,
-    leftArm,
-    rightArm,
+    group: root,
+    joints,
     markerSprite,
     markerCanvas,
     markerTexture,
     lastMarkerKey: ''
   };
-}
-
-export function updateNpcBillboard(actor: NpcActor, cameraPos: THREE.Vector3, elapsed: number): void {
-  if (!actor.cutoutQuad.visible) return;
-  const dx = cameraPos.x - actor.group.position.x;
-  const dz = cameraPos.z - actor.group.position.z;
-  const worldYaw = Math.atan2(dx, dz);
-  actor.cutoutQuad.rotation.y = worldYaw - actor.group.rotation.y;
-  actor.cutoutQuad.scale.y = 1 + Math.sin(elapsed * 2.2 + actor.group.position.x) * 0.012;
 }
 
 export function updateNpcMarker(actor: NpcActor, name: string, badge: '!' | '?' | ''): void {

@@ -14,7 +14,7 @@ export const QUEST_DEFS: QuestDef[] = [
         id: 'ch1_enter_rk',
         text: 'Enter Old Radio Kaikan 8F',
         completed: false,
-        beacon: { zone: 'akihabara', x: 24, z: 40, label: 'Old Radio Kaikan Entrance' }
+        beacon: { zone: 'akihabara', x: 20.5, z: 92, label: 'Old Radio Kaikan Entrance' }
       },
       {
         id: 'ch1_find_kurisu',
@@ -26,7 +26,7 @@ export const QUEST_DEFS: QuestDef[] = [
         id: 'ch1_send_dmail',
         text: 'Open Flip Phone [P] and send the First D-Mail to Daru',
         completed: false,
-        beacon: { zone: 'akihabara', x: 18, z: 40, label: 'Send First D-Mail [P]' }
+        beacon: { zone: 'akihabara', x: 16, z: 92, label: 'Send First D-Mail [P]' }
       }
     ],
     rewardText: 'Shift to Alpha Worldline (0.571024%) + FG204 Satellite Crash'
@@ -68,7 +68,7 @@ export const QUEST_DEFS: QuestDef[] = [
         id: 'ch3_get_ibn',
         text: 'Retrieve the IBN 5100 from Yanabayashi Shrine (South across Manseibashi)',
         completed: false,
-        beacon: { zone: 'akihabara', x: 10, z: 129, label: 'IBN 5100 (Yanabayashi Shrine)' }
+        beacon: { zone: 'akihabara', x: 14, z: 187.2, label: 'IBN 5100 (Yanabayashi Shrine)' }
       },
       {
         id: 'ch3_deliver_ibn',
@@ -158,7 +158,7 @@ export const QUEST_DEFS: QuestDef[] = [
         id: 'ch6_cyalume',
         text: 'Craft FG-06 Cyalume Saber in Lab Journal [J] (or collect 4 Scrap Parts)',
         completed: false,
-        beacon: { zone: 'akihabara', x: -34, z: -18, label: 'Electric Town Scrap Parts' }
+        beacon: { zone: 'akihabara', x: -41, z: -14, label: 'Electric Town Scrap Parts' }
       },
       {
         id: 'ch6_skuld',
@@ -182,7 +182,7 @@ export const QUEST_DEFS: QuestDef[] = [
         id: 'side_upa_4',
         text: 'Collect 4 unique Upa capsules from Gachapon machines',
         completed: false,
-        beacon: { zone: 'akihabara', x: 24, z: 48, label: 'Radio Kaikan Gachapon' }
+        beacon: { zone: 'akihabara', x: 20.5, z: 100, label: 'Radio Kaikan Gachapon' }
       }
     ],
     rewardText: 'Mayuri Affinity +30 & ¥2,000'

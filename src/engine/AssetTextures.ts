@@ -49,3 +49,4 @@ export function createDetailNormalMap(repeatX = 4, repeatY = 4): THREE.Texture {
   cloned.needsUpdate = true;
   return cloned;
 }
+

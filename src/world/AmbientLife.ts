@@ -1,22 +1,27 @@
 import * as THREE from 'three';
 import { createToonMaterial, disableOutline } from '../engine/AnimeMaterials';
+import { createJdmCoupe, createJRTrain, createKeiVan, createTokyoTaxi, VehicleRig } from './VehicleModels';
 
-interface MovingCar {
-  mesh: THREE.Group;
-  x: number;
-  z: number;
-  dirZ: number;
+interface MovingVehicle {
+  rig: VehicleRig;
+  waypoints: [number, number][];
+  segIndex: number;
+  t: number;
   speed: number;
+  yaw: number;
 }
 
 interface Pedestrian {
   mesh: THREE.Group;
+  leftLeg: THREE.Mesh;
+  rightLeg: THREE.Mesh;
   x: number;
   z: number;
   minZ: number;
   maxZ: number;
   dirZ: number;
   speed: number;
+  phase: number;
 }
 
 export interface RounderAgent {
@@ -31,108 +36,129 @@ export interface RounderAgent {
 
 export class AmbientLife {
   public readonly group = new THREE.Group();
-  private train: THREE.Group;
-  private trainZ = -125;
-  private cars: MovingCar[] = [];
+  private yamanoteTrain: THREE.Group;
+  private sobuTrain: THREE.Group;
+  private yamanoteZ = -180;
+  private sobuX = -190;
+  private vehicles: MovingVehicle[] = [];
   private pedestrians: Pedestrian[] = [];
   private rounders: RounderAgent[] = [];
   private roundersGroup = new THREE.Group();
 
   constructor() {
-    this.train = this.buildYamanoteTrain();
-    this.group.add(this.train);
-    this.buildCars();
+    this.yamanoteTrain = createJRTrain('yamanote');
+    this.yamanoteTrain.position.set(99, 12.1, -180);
+    this.yamanoteTrain.rotation.y = 0.08;
+    this.group.add(this.yamanoteTrain);
+
+    this.sobuTrain = createJRTrain('sobu');
+    this.sobuTrain.position.set(-190, 12.1, 48);
+    this.sobuTrain.rotation.y = Math.PI / 2 - 0.1;
+    this.group.add(this.sobuTrain);
+
+    this.buildVehicles();
     this.buildPedestrians();
     this.buildRounders();
     this.group.add(this.roundersGroup);
   }
 
-  private buildYamanoteTrain(): THREE.Group {
-    const train = new THREE.Group();
-    const steelMat = createToonMaterial({ color: '#c4cbd4', outlineThickness: 0.0022 });
-    const greenMat = createToonMaterial({ color: '#7bc242', emissive: '#3e7319', emissiveIntensity: 0.25, noOutline: true });
-    const winMat = createToonMaterial({ color: '#27384d', emissive: '#b8e8ff', emissiveIntensity: 0.4, noOutline: true });
+  private buildVehicles(): void {
+    // Real Chuo-dori N-S lanes (follows real OSM Chuo-dori alignment from Z=-160 to Z=+120)
+    const northboundPath: [number, number][] = [
+      [-14, 125],
+      [-11, 55],
+      [-8, -10],
+      [-4, -85],
+      [2, -165]
+    ];
+    const southboundPath: [number, number][] = [
+      [-3, -165],
+      [-10, -85],
+      [-14, -10],
+      [-17, 55],
+      [-19, 125]
+    ];
+    const crossEastPath: [number, number][] = [
+      [-135, -44],
+      [-60, -40],
+      [15, -34],
+      [75, -24]
+    ];
 
-    for (let i = 0; i < 4; i++) {
-      const car = new THREE.Mesh(new THREE.BoxGeometry(2.8, 3.1, 13.5), steelMat);
-      car.position.set(0, 0, i * 14.5);
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.86, 0.55, 13.5), greenMat);
-      stripe.position.set(0, -0.35, i * 14.5);
-      const wins = new THREE.Mesh(new THREE.BoxGeometry(2.88, 0.9, 11.8), winMat);
-      wins.position.set(0, 0.55, i * 14.5);
-      train.add(car, stripe, wins);
-    }
-    train.position.set(84, 12.2, -120);
-    return train;
-  }
+    const configs: Array<{ rig: VehicleRig; path: [number, number][]; seg: number; t: number; speed: number }> = [
+      { rig: createTokyoTaxi(), path: northboundPath, seg: 0, t: 0.2, speed: 10.5 },
+      { rig: createKeiVan(), path: northboundPath, seg: 2, t: 0.4, speed: 9.2 },
+      { rig: createJdmCoupe('#d1343e'), path: southboundPath, seg: 1, t: 0.5, speed: 12.8 },
+      { rig: createTokyoTaxi(), path: southboundPath, seg: 3, t: 0.1, speed: 10.2 },
+      { rig: createJdmCoupe('#264e86'), path: crossEastPath, seg: 0, t: 0.6, speed: 11.4 },
+      { rig: createKeiVan(), path: crossEastPath, seg: 1, t: 0.8, speed: 8.8 }
+    ];
 
-  private buildCars(): void {
-    const colors = ['#ffd438', '#f2f5fa', '#26344a', '#d64545', '#3e6285'];
-    for (let i = 0; i < 6; i++) {
-      const dirZ = i % 2 === 0 ? 1 : -1;
-      const laneX = dirZ > 0 ? -9.5 : -0.5;
-      const z = -95 + i * 30;
-      const car = new THREE.Group();
-      const body = new THREE.Mesh(
-        new THREE.BoxGeometry(1.9, 0.85, 4.1),
-        createToonMaterial({ color: colors[i % colors.length], outlineThickness: 0.0024 })
-      );
-      body.position.y = 0.58;
-      body.castShadow = true;
-      const cabin = new THREE.Mesh(
-        new THREE.BoxGeometry(1.65, 0.65, 2.2),
-        createToonMaterial({ color: '#1b2433', outlineThickness: 0.0024 })
-      );
-      cabin.position.y = 1.25;
-      car.add(body, cabin);
-      car.position.set(laneX, 0, z);
-      car.rotation.y = dirZ > 0 ? 0 : Math.PI;
-      this.group.add(car);
-      this.cars.push({ mesh: car, x: laneX, z, dirZ, speed: 9.5 + (i % 3) * 1.6 });
+    for (const cfg of configs) {
+      this.group.add(cfg.rig.group);
+      this.vehicles.push({
+        rig: cfg.rig,
+        waypoints: cfg.path,
+        segIndex: cfg.seg,
+        t: cfg.t,
+        speed: cfg.speed,
+        yaw: 0
+      });
     }
   }
 
   private buildPedestrians(): void {
     const shirtColors = ['#4f6d9a', '#d4637a', '#55876b', '#d9a448', '#7d63a8', '#e3e6ed'];
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 14; i++) {
       const ped = new THREE.Group();
-      const body = new THREE.Mesh(
-        new THREE.CapsuleGeometry(0.18, 0.46, 4, 8),
+      const torso = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.16, 0.42, 4, 8),
         createToonMaterial({ color: shirtColors[i % shirtColors.length], outlineThickness: 0.0026 })
       );
-      body.position.y = 0.95;
+      torso.position.y = 1.02;
+      torso.castShadow = true;
       const head = new THREE.Mesh(
-        new THREE.SphereGeometry(0.15, 10, 8),
+        new THREE.SphereGeometry(0.145, 10, 8),
         createToonMaterial({ color: '#f3d3be', outlineThickness: 0.0026 })
       );
-      head.position.y = 1.54;
-      const legs = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.15, 0.16, 0.6, 8),
-        createToonMaterial({ color: '#222630', outlineThickness: 0.0026 })
+      head.position.y = 1.56;
+      const hair = new THREE.Mesh(
+        new THREE.SphereGeometry(0.155, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
+        createToonMaterial({ color: '#211f24', outlineThickness: 0.0026 })
       );
-      legs.position.y = 0.32;
-      ped.add(body, head, legs);
+      hair.position.set(0, 1.58, -0.01);
+      const legMat = createToonMaterial({ color: '#222630', outlineThickness: 0.0026 });
+      const leftLeg = new THREE.Mesh(new THREE.CapsuleGeometry(0.065, 0.48, 4, 8), legMat);
+      leftLeg.position.set(-0.09, 0.36, 0);
+      const rightLeg = new THREE.Mesh(new THREE.CapsuleGeometry(0.065, 0.48, 4, 8), legMat);
+      rightLeg.position.set(0.09, 0.36, 0);
+      ped.add(torso, head, hair, leftLeg, rightLeg);
 
       const onEast = i % 2 === 0;
-      const x = onEast ? 4.6 + (i % 3) * 1.1 : -16.2 - (i % 3) * 1.1;
-      const z = -85 + i * 13;
+      const x = onEast ? 2.5 + (i % 3) * 1.1 : -20.0 - (i % 3) * 1.1;
+      const z = -95 + i * 14;
       ped.position.set(x, 0, z);
       this.group.add(ped);
       this.pedestrians.push({
         mesh: ped,
+        leftLeg,
+        rightLeg,
         x,
         z,
-        minZ: -95,
-        maxZ: 70,
+        minZ: -105,
+        maxZ: 105,
         dirZ: i % 3 === 0 ? -1 : 1,
-        speed: 1.7 + (i % 4) * 0.3
+        speed: 1.7 + (i % 4) * 0.3,
+        phase: i * 0.8
       });
     }
   }
 
   private buildRounders(): void {
     const suitMat = createToonMaterial({ color: '#14171f', outlineThickness: 0.003 });
-    const visorMat = createToonMaterial({ color: '#ff3b3b', emissive: '#ff1c1c', emissiveIntensity: 1.2, noOutline: true });
+    const visorMat = disableOutline(
+      new THREE.MeshStandardMaterial({ color: '#ff3b3b', emissive: '#ff1c1c', emissiveIntensity: 1.4 })
+    );
     const coneMat = disableOutline(
       new THREE.MeshBasicMaterial({
         color: '#ff2b2b',
@@ -144,37 +170,39 @@ export class AmbientLife {
 
     const routes: [number, number][][] = [
       [
-        [-50, -52],
-        [-38, -52],
-        [-38, -28],
-        [-50, -28]
+        [-52, -52],
+        [-40, -52],
+        [-40, -24],
+        [-52, -24]
       ],
       [
         [-16, -24],
         [4, -24],
-        [4, 8],
-        [-16, 8]
+        [4, 24],
+        [-16, 24]
       ],
       [
-        [14, 24],
-        [34, 24],
-        [34, 52],
-        [14, 52]
+        [8, 66],
+        [24, 66],
+        [24, 102],
+        [8, 102]
       ]
     ];
 
     for (const pts of routes) {
       const agent = new THREE.Group();
-      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.9, 0.28), suitMat);
-      torso.position.y = 0.98;
-      const legs = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.65, 0.24), suitMat);
+      const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.19, 0.48, 4, 8), suitMat);
+      torso.position.y = 1.02;
+      const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.16, 0.65, 8), suitMat);
       legs.position.y = 0.35;
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), createToonMaterial({ color: '#e8c4b0', outlineThickness: 0.003 }));
-      head.position.y = 1.65;
-      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.1, 0.14), visorMat);
-      visor.position.set(0, 1.67, 0.12);
+      const head = new THREE.Mesh(
+        new THREE.SphereGeometry(0.165, 10, 8),
+        createToonMaterial({ color: '#e8c4b0', outlineThickness: 0.003 })
+      );
+      head.position.y = 1.62;
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.09, 0.14), visorMat);
+      visor.position.set(0, 1.64, 0.12);
 
-      // Vision cone flat on ground in front of agent (+Z local)
       const coneGeo = new THREE.ConeGeometry(3.2, 8.5, 16, 1, true);
       coneGeo.translate(0, -4.25, 0);
       coneGeo.rotateX(-Math.PI / 2);
@@ -207,31 +235,53 @@ export class AmbientLife {
     this.group.visible = isOutdoor;
     this.roundersGroup.visible = isOutdoor && roundersActive;
 
-    // Yamanote train glide
-    this.trainZ += dt * 28;
-    if (this.trainZ > 135) this.trainZ = -165;
-    this.train.position.z = this.trainZ;
+    // Yamanote Line (N-S viaduct) & Sobu Line (E-W viaduct)
+    this.yamanoteZ += dt * 30;
+    if (this.yamanoteZ > 180) this.yamanoteZ = -195;
+    this.yamanoteTrain.position.set(99 - this.yamanoteZ * 0.08, 12.1, this.yamanoteZ);
+
+    this.sobuX += dt * 26;
+    if (this.sobuX > 185) this.sobuX = -205;
+    this.sobuTrain.position.set(this.sobuX, 12.1, 48 + this.sobuX * 0.1);
 
     if (!isOutdoor) return { rounderAlertRate: 0 };
 
-    // Cars on Chuo-dori
-    for (const c of this.cars) {
-      const distPlayer = Math.hypot(playerPos.x - c.x, playerPos.z - c.z);
+    // Detailed Japanese Vehicles following real OSM road paths
+    for (const v of this.vehicles) {
+      const a = v.waypoints[v.segIndex];
+      const b = v.waypoints[(v.segIndex + 1) % v.waypoints.length];
+      const dx = b[0] - a[0];
+      const dz = b[1] - a[1];
+      const segLen = Math.hypot(dx, dz) || 1;
+      const curX = a[0] + dx * v.t;
+      const curZ = a[1] + dz * v.t;
+
+      const distPlayer = Math.hypot(playerPos.x - curX, playerPos.z - curZ);
       if (distPlayer > 5.5) {
-        c.z += c.dirZ * c.speed * dt;
-        if (c.z > 76) c.z = -105;
-        if (c.z < -105) c.z = 76;
-        c.mesh.position.z = c.z;
+        v.t += (v.speed * dt) / segLen;
+        if (v.t >= 1) {
+          v.t = 0;
+          v.segIndex = (v.segIndex + 1) % v.waypoints.length;
+        }
+        v.yaw = Math.atan2(dx, dz);
+        v.rig.group.position.set(curX, 0, curZ);
+        v.rig.group.rotation.y = v.yaw;
+        for (const w of v.rig.wheels) {
+          w.rotation.x += v.speed * dt * 2.5;
+        }
       }
     }
 
-    // Pedestrians
+    // Articulated Pedestrians
     for (const p of this.pedestrians) {
       p.z += p.dirZ * p.speed * dt;
       if (p.z > p.maxZ) p.dirZ = -1;
       if (p.z < p.minZ) p.dirZ = 1;
+      p.phase += dt * p.speed * 4.2;
       p.mesh.position.z = p.z;
       p.mesh.rotation.y = p.dirZ > 0 ? 0 : Math.PI;
+      p.leftLeg.rotation.x = Math.sin(p.phase) * 0.45;
+      p.rightLeg.rotation.x = -Math.sin(p.phase) * 0.45;
     }
 
     // SERN Rounders
@@ -254,7 +304,6 @@ export class AmbientLife {
         r.mesh.position.set(curX, 0, curZ);
         r.mesh.rotation.y = r.yaw;
 
-        // Check if player is inside 8.5m forward cone
         const toPlayerX = playerPos.x - curX;
         const toPlayerZ = playerPos.z - curZ;
         const dist = Math.hypot(toPlayerX, toPlayerZ);
@@ -272,4 +321,3 @@ export class AmbientLife {
     return { rounderAlertRate };
   }
 }
-

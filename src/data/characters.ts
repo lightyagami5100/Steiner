@@ -14,7 +14,7 @@ export const CHARACTERS: Record<Exclude<CharacterId, 'okabe'>, CharacterDef> = {
     heightScale: 0.96,
     schedules: {
       morning: { period: 'morning', zone: 'lab', x: 2.2, z: -1.5, rotY: -0.6, activity: 'Inspecting PhoneWave data' },
-      afternoon: { period: 'afternoon', zone: 'akihabara', x: 46, z: -2, rotY: -1.2, activity: 'Debating at UPX Skybridge' },
+      afternoon: { period: 'afternoon', zone: 'akihabara', x: 43, z: -16, rotY: -1.2, activity: 'Debating at UPX Skybridge' },
       evening: { period: 'evening', zone: 'lab', x: 2.4, z: -2.0, rotY: -0.4, activity: 'Building Time Leap Headset' },
       night: { period: 'night', zone: 'lab', x: -1.8, z: -3.2, rotY: 0.3, activity: 'Reviewing Kerr black hole notes' }
     },
@@ -26,10 +26,10 @@ export const CHARACTERS: Record<Exclude<CharacterId, 'okabe'>, CharacterDef> = {
         return { zone: 'radio_kaikan', x: 0, z: -4.2, rotY: 0, activity: 'Radio Kaikan 8F — Operation Skuld' };
       }
       if (worldline === 'steins_gate') {
-        return { zone: 'akihabara', x: 20, z: 32, rotY: -1.3, activity: 'Meeting Okabe in Akihabara' };
+        return { zone: 'akihabara', x: 16, z: 86, rotY: -1.3, activity: 'Meeting Okabe in Akihabara' };
       }
       if (chapter <= 2 && worldline === 'alpha_0571') {
-        return { zone: 'akihabara', x: 45, z: -4, rotY: -1.4, activity: 'Near Akihabara UPX' };
+        return { zone: 'akihabara', x: 43, z: -16, rotY: -1.4, activity: 'Near Akihabara UPX' };
       }
       return null;
     }
@@ -47,7 +47,7 @@ export const CHARACTERS: Record<Exclude<CharacterId, 'okabe'>, CharacterDef> = {
     heightScale: 0.92,
     schedules: {
       morning: { period: 'morning', zone: 'lab', x: -2.8, z: 1.5, rotY: 0.8, activity: 'Sewing cosplay on the sofa' },
-      afternoon: { period: 'afternoon', zone: 'akihabara', x: 24, z: 45, rotY: -1.1, activity: 'Hunting Upa Gachapon' },
+      afternoon: { period: 'afternoon', zone: 'akihabara', x: 18, z: 98, rotY: -1.1, activity: 'Hunting Upa Gachapon' },
       evening: { period: 'evening', zone: 'mayqueen', x: -2.2, z: -1.5, rotY: 0.5, activity: 'Waitressing at MayQueen+Nyan²' },
       night: { period: 'night', zone: 'lab', x: -2.6, z: 1.6, rotY: 0.7, activity: 'Sharing Juicy Karaage No.1' }
     },
@@ -56,10 +56,10 @@ export const CHARACTERS: Record<Exclude<CharacterId, 'okabe'>, CharacterDef> = {
         return { zone: 'lab', x: -2.8, z: 1.5, rotY: 0.8, activity: 'Resting at the Lab' };
       }
       if (worldline === 'beta_prologue' && chapter === 1) {
-        return { zone: 'akihabara', x: 22, z: 45, rotY: -1.0, activity: 'Opening Metal Upa capsule' };
+        return { zone: 'akihabara', x: 18, z: 98, rotY: -1.0, activity: 'Opening Metal Upa capsule' };
       }
       if (worldline === 'steins_gate') {
-        return { zone: 'akihabara', x: 18, z: 34, rotY: -1.1, activity: 'Celebrating with the Lab Mems' };
+        return { zone: 'akihabara', x: 14, z: 89, rotY: -1.1, activity: 'Celebrating with the Lab Mems' };
       }
       return null;
     }
@@ -86,7 +86,7 @@ export const CHARACTERS: Record<Exclude<CharacterId, 'okabe'>, CharacterDef> = {
         return { zone: 'lab', x: 3.3, z: 1.5, rotY: -1.5, activity: 'Browsing austere Akiba forums' };
       }
       if (worldline === 'steins_gate') {
-        return { zone: 'akihabara', x: 16, z: 31, rotY: 1.2, activity: 'Outside Radio Kaikan' };
+        return { zone: 'akihabara', x: 15, z: 83, rotY: 1.2, activity: 'Outside Radio Kaikan' };
       }
       return null;
     }
@@ -103,14 +103,14 @@ export const CHARACTERS: Record<Exclude<CharacterId, 'okabe'>, CharacterDef> = {
     skinColor: '#f3cfb6',
     heightScale: 0.95,
     schedules: {
-      morning: { period: 'morning', zone: 'akihabara', x: -58, z: -55, rotY: 1.3, activity: 'Polishing MTB outside Braun Workshop' },
-      afternoon: { period: 'afternoon', zone: 'akihabara', x: -59, z: -56, rotY: 1.1, activity: 'Watching Radio Kaikan sky' },
-      evening: { period: 'evening', zone: 'akihabara', x: -12, z: 86, rotY: 0.2, activity: 'Resting on Manseibashi Bridge' },
-      night: { period: 'night', zone: 'akihabara', x: -58, z: -55, rotY: 1.2, activity: 'Guarding Ohiyama Alley' }
+      morning: { period: 'morning', zone: 'akihabara', x: -61, z: -45, rotY: 1.3, activity: 'Polishing MTB outside Braun Workshop' },
+      afternoon: { period: 'afternoon', zone: 'akihabara', x: -61, z: -45, rotY: 1.1, activity: 'Watching Radio Kaikan sky' },
+      evening: { period: 'evening', zone: 'akihabara', x: -14, z: 146, rotY: 0.2, activity: 'Resting on Manseibashi Bridge' },
+      night: { period: 'night', zone: 'akihabara', x: -61, z: -45, rotY: 1.2, activity: 'Guarding Ohiyama Alley' }
     },
     overridePosition: (worldline) => {
       if (worldline === 'steins_gate') {
-        return { zone: 'akihabara', x: -58, z: -55, rotY: 1.1, activity: 'Part-Time Warrior (Peaceful Era)' };
+        return { zone: 'akihabara', x: -61, z: -45, rotY: 1.1, activity: 'Part-Time Warrior (Peaceful Era)' };
       }
       return null;
     }
@@ -130,11 +130,11 @@ export const CHARACTERS: Record<Exclude<CharacterId, 'okabe'>, CharacterDef> = {
       morning: { period: 'morning', zone: 'mayqueen', x: 0, z: -3.2, rotY: 0.1, activity: 'Opening MayQueen+Nyan²' },
       afternoon: { period: 'afternoon', zone: 'mayqueen', x: -2.8, z: 2.2, rotY: 0.7, activity: 'Waiting at RaiNet Duel Table' },
       evening: { period: 'evening', zone: 'mayqueen', x: 0, z: -3.2, rotY: 0.1, activity: 'Serving Moe Omurice' },
-      night: { period: 'night', zone: 'akihabara', x: 38, z: -51, rotY: -1.4, activity: 'Strolling Chuo-dori East' }
+      night: { period: 'night', zone: 'akihabara', x: 10, z: -55, rotY: -1.4, activity: 'Strolling Chuo-dori East' }
     },
     overridePosition: (worldline) => {
       if (worldline === 'alpha_faris') {
-        return { zone: 'akihabara', x: 36, z: -52, rotY: -1.4, activity: 'Standing before the PC Parts Store' };
+        return { zone: 'akihabara', x: 10, z: -55, rotY: -1.4, activity: 'Standing before the PC Parts Store' };
       }
       if (worldline === 'steins_gate') {
         return { zone: 'mayqueen', x: -2.8, z: 2.2, rotY: 0.7, activity: 'Ready for RaiNet rematch, nyan!' };
@@ -154,10 +154,10 @@ export const CHARACTERS: Record<Exclude<CharacterId, 'okabe'>, CharacterDef> = {
     skinColor: '#fce5d5',
     heightScale: 0.94,
     schedules: {
-      morning: { period: 'morning', zone: 'akihabara', x: 8, z: 120, rotY: 3.1, activity: 'Sweeping Yanabayashi Shrine steps' },
-      afternoon: { period: 'afternoon', zone: 'akihabara', x: 10, z: 124, rotY: 3.0, activity: 'Practicing Samidare stance' },
-      evening: { period: 'evening', zone: 'akihabara', x: 8, z: 122, rotY: 3.1, activity: 'Tending shrine lanterns' },
-      night: { period: 'night', zone: 'akihabara', x: 10, z: 125, rotY: 3.1, activity: 'Guarding Shrine hall' }
+      morning: { period: 'morning', zone: 'akihabara', x: 12, z: 178, rotY: 3.1, activity: 'Sweeping Yanabayashi Shrine steps' },
+      afternoon: { period: 'afternoon', zone: 'akihabara', x: 14, z: 181, rotY: 3.0, activity: 'Practicing Samidare stance' },
+      evening: { period: 'evening', zone: 'akihabara', x: 12, z: 179, rotY: 3.1, activity: 'Tending shrine lanterns' },
+      night: { period: 'night', zone: 'akihabara', x: 14, z: 182, rotY: 3.1, activity: 'Guarding Shrine hall' }
     }
   },
   moeka: {
@@ -172,14 +172,14 @@ export const CHARACTERS: Record<Exclude<CharacterId, 'okabe'>, CharacterDef> = {
     skinColor: '#f7d8c9',
     heightScale: 0.99,
     schedules: {
-      morning: { period: 'morning', zone: 'akihabara', x: -45, z: -26, rotY: 0.5, activity: 'Texting silently in Junk Street' },
-      afternoon: { period: 'afternoon', zone: 'akihabara', x: 16, z: 36, rotY: -0.9, activity: 'Searching near Radio Kaikan' },
-      evening: { period: 'evening', zone: 'akihabara', x: -46, z: -28, rotY: 0.4, activity: 'Checking emails near Coin Lockers' },
-      night: { period: 'night', zone: 'akihabara', x: -44, z: -24, rotY: 0.7, activity: 'Waiting for FB’s command' }
+      morning: { period: 'morning', zone: 'akihabara', x: -45, z: -20, rotY: 0.5, activity: 'Texting silently in Junk Street' },
+      afternoon: { period: 'afternoon', zone: 'akihabara', x: 14, z: 88, rotY: -0.9, activity: 'Searching near Radio Kaikan' },
+      evening: { period: 'evening', zone: 'akihabara', x: -45, z: -24, rotY: 0.4, activity: 'Checking emails near Coin Lockers' },
+      night: { period: 'night', zone: 'akihabara', x: -44, z: -18, rotY: 0.7, activity: 'Waiting for FB’s command' }
     },
     overridePosition: (worldline) => {
       if (worldline === 'alpha_moeka') {
-        return { zone: 'akihabara', x: -42, z: -38, rotY: 0.4, activity: 'Near Coin Lockers (SERN Alert)' };
+        return { zone: 'akihabara', x: -44, z: -32, rotY: 0.4, activity: 'Near Coin Lockers (SERN Alert)' };
       }
       return null;
     }
@@ -199,7 +199,7 @@ export const CHARACTERS: Record<Exclude<CharacterId, 'okabe'>, CharacterDef> = {
       morning: { period: 'morning', zone: 'braun', x: -2.2, z: -1.8, rotY: 0.8, activity: 'Polishing vintage CRTs' },
       afternoon: { period: 'afternoon', zone: 'braun', x: -2.2, z: -1.8, rotY: 0.8, activity: 'Watching the 42" CRT TV' },
       evening: { period: 'evening', zone: 'braun', x: -2.0, z: -1.2, rotY: 0.5, activity: 'Closing workshop register' },
-      night: { period: 'night', zone: 'akihabara', x: -65, z: -53, rotY: 1.2, activity: 'Checking Ohiyama Bldg alley' }
+      night: { period: 'night', zone: 'akihabara', x: -64, z: -45, rotY: 1.2, activity: 'Checking Ohiyama Bldg alley' }
     }
   }
 };

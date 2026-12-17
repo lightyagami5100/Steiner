@@ -1,5 +1,6 @@
 import { LANDMARKS } from '../data/akihabaraMap';
 import { QUEST_DEFS } from '../data/quests';
+import realGeo from '../data/realAkihabaraGeo.json';
 import { gameState, ToastEvent } from '../systems/GameState';
 import { ZoneId } from '../types/game';
 import { DivergenceMeterWidget } from './DivergenceMeter';
@@ -23,6 +24,7 @@ export class GameHUD {
   private minimapCtx: CanvasRenderingContext2D;
   private phoneBtnBadge: HTMLElement;
   private gfxBtn: HTMLButtonElement;
+  private bpBtn: HTMLButtonElement;
   private toastStack: HTMLElement;
   public sernAlertLevel = 0;
 
@@ -34,6 +36,7 @@ export class GameHUD {
       onOpenJournal: () => void;
       onDrinkDkPepper: () => void;
       onToggleGraphics: () => string;
+      onToggleBlueprint: () => boolean;
     }
   ) {
     this.root = root;
@@ -97,14 +100,23 @@ export class GameHUD {
 
     this.gfxBtn = document.createElement('button');
     this.gfxBtn.className = 'hud-btn';
-    this.gfxBtn.textContent = '🎨 [G] huke FX';
-    this.gfxBtn.title = 'Toggle White Fox / huke Film Grain & Color Grading';
+    this.gfxBtn.textContent = '🎨 [G] Clean';
+    this.gfxBtn.title = 'Toggle Clean Anime vs Vintage huke Film Grain';
     this.gfxBtn.onclick = () => {
       const style = this.handlers.onToggleGraphics();
       this.gfxBtn.textContent = style === 'huke_vn' ? '🎨 [G] huke FX' : '🎨 [G] Clean';
     };
 
-    btnRow.append(phoneBtn, mapBtn, journalBtn, dkBtn, this.gfxBtn);
+    this.bpBtn = document.createElement('button');
+    this.bpBtn.className = 'hud-btn';
+    this.bpBtn.textContent = '📐 [B] CAD';
+    this.bpBtn.title = 'Toggle 3D Architectural Blueprint Overlay';
+    this.bpBtn.onclick = () => {
+      const on = this.handlers.onToggleBlueprint();
+      this.bpBtn.style.borderColor = on ? '#3de0c8' : '';
+    };
+
+    btnRow.append(phoneBtn, mapBtn, journalBtn, dkBtn, this.gfxBtn, this.bpBtn);
     topRight.appendChild(btnRow);
     this.root.appendChild(topRight);
 
@@ -125,7 +137,7 @@ export class GameHUD {
     const hint = document.createElement('div');
     hint.className = 'controls-hint';
     hint.innerHTML =
-      '<kbd>WASD</kbd> Move &nbsp; <kbd>Shift</kbd> Sprint &nbsp; <kbd>Space</kbd> Jump &nbsp; <kbd>Mouse</kbd> Look &nbsp; <kbd>E</kbd> Interact &nbsp; <kbd>T</kbd> +2h &nbsp; <kbd>G</kbd> Anime FX';
+      '<kbd>WASD</kbd> Move &nbsp; <kbd>Shift</kbd> Sprint &nbsp; <kbd>Space</kbd> Jump &nbsp; <kbd>Mouse</kbd> Look &nbsp; <kbd>E</kbd> Interact &nbsp; <kbd>B</kbd> Blueprint &nbsp; <kbd>G</kbd> FX';
     bottomCenter.append(this.promptPill, hint);
     this.root.appendChild(bottomCenter);
 
@@ -307,30 +319,54 @@ export class GameHUD {
       return;
     }
 
-    // Akihabara outdoor map centered on player
-    const scale = 1.15;
+    // Akihabara real-world OSM outdoor map centered on player
+    const scale = 1.1;
     const toScreen = (wx: number, wz: number) => ({
       sx: cx + (wx - playerX) * scale,
       sy: cy + (wz - playerZ) * scale
     });
 
-    // Kanda river
-    const rTop = toScreen(0, 79).sy;
-    ctx.fillStyle = '#1b4b66';
-    ctx.fillRect(0, rTop, size, 22 * scale);
+    // Real Kanda river
+    if (realGeo.water.length > 0) {
+      ctx.strokeStyle = '#1b4f6e';
+      ctx.lineWidth = 18 * scale;
+      ctx.beginPath();
+      realGeo.water[0].points.forEach(([x, z], idx) => {
+        const p = toScreen(x, z);
+        if (idx === 0) ctx.moveTo(p.sx, p.sy);
+        else ctx.lineTo(p.sx, p.sy);
+      });
+      ctx.stroke();
+    }
 
-    // Chuo-dori
-    const chuoX = toScreen(-5, 0).sx;
-    ctx.fillStyle = '#2e3545';
-    ctx.fillRect(chuoX - 10 * scale, 0, 20 * scale, size);
+    // Real OSM roads near player
+    for (const r of realGeo.roads) {
+      if (r.kind === 'footway') continue;
+      const isMajor = r.kind === 'primary' || r.kind === 'secondary' || r.kind === 'tertiary';
+      ctx.strokeStyle = isMajor ? '#384359' : '#232b3b';
+      ctx.lineWidth = Math.max(1.5, r.width * 0.68 * scale);
+      ctx.beginPath();
+      r.points.forEach(([x, z], idx) => {
+        const p = toScreen(x, z);
+        if (idx === 0) ctx.moveTo(p.sx, p.sy);
+        else ctx.lineTo(p.sx, p.sy);
+      });
+      ctx.stroke();
+    }
 
-    // Cross road
-    const crossY = toScreen(0, 22).sy;
-    ctx.fillRect(0, crossY - 7 * scale, size, 14 * scale);
-
-    // Junk Street
-    const junkX = toScreen(-46, 0).sx;
-    ctx.fillRect(junkX - 4 * scale, 0, 8 * scale, size);
+    // Real OSM building footprints
+    ctx.fillStyle = 'rgba(130, 146, 174, 0.28)';
+    for (const b of realGeo.buildings) {
+      if (Math.abs(b.center[0] - playerX) > 105 || Math.abs(b.center[1] - playerZ) > 105) continue;
+      ctx.beginPath();
+      b.polygon.forEach(([x, z], idx) => {
+        const p = toScreen(x, z);
+        if (idx === 0) ctx.moveTo(p.sx, p.sy);
+        else ctx.lineTo(p.sx, p.sy);
+      });
+      ctx.closePath();
+      ctx.fill();
+    }
 
     // Landmark dots
     for (const lm of LANDMARKS) {

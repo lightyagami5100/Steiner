@@ -121,15 +121,15 @@ export const UPA_CAPSULES: UpaDef[] = [
 ];
 
 export const SCRAP_SPAWNS: ScrapSpawn[] = [
-  { id: 'scrap_1', name: 'CRT Deflection Yoke', x: -58, z: -48, parts: 2 },
-  { id: 'scrap_2', name: 'Nixie Tube Array', x: -38, z: -74, parts: 2 },
-  { id: 'scrap_3', name: 'Stepper Motor Bundle', x: -34, z: -18, parts: 2 },
-  { id: 'scrap_4', name: 'Salvaged FPGA Board', x: -24, z: 16, parts: 2 },
-  { id: 'scrap_5', name: 'High-Voltage Capacitor', x: 56, z: -20, parts: 2 },
-  { id: 'scrap_6', name: 'Fiber Optic Spool', x: 74, z: 14, parts: 2 },
-  { id: 'scrap_7', name: 'Microwave Magnetron', x: -64, z: 24, parts: 2 },
-  { id: 'scrap_8', name: 'Shrine Copper Wire', x: 24, z: 118, parts: 2 },
-  { id: 'scrap_9', name: 'Manseibashi Relay Box', x: -18, z: 72, parts: 2 },
-  { id: 'scrap_10', name: 'Akiba LED Strip Pack', x: 26, z: -68, parts: 2 }
+  { id: 'scrap_1', name: 'CRT Deflection Yoke', x: -60, z: -38, parts: 2 },
+  { id: 'scrap_2', name: 'Nixie Tube Array', x: -45, z: -56, parts: 2 },
+  { id: 'scrap_3', name: 'Stepper Motor Bundle', x: -41, z: -14, parts: 2 },
+  { id: 'scrap_4', name: 'Salvaged FPGA Board', x: -24, z: 22, parts: 2 },
+  { id: 'scrap_5', name: 'High-Voltage Capacitor', x: 42, z: -30, parts: 2 },
+  { id: 'scrap_6', name: 'Fiber Optic Spool', x: 56, z: 32, parts: 2 },
+  { id: 'scrap_7', name: 'Microwave Magnetron', x: -70, z: -26, parts: 2 },
+  { id: 'scrap_8', name: 'Shrine Copper Wire', x: 24, z: 176, parts: 2 },
+  { id: 'scrap_9', name: 'Manseibashi Relay Box', x: -24, z: 120, parts: 2 },
+  { id: 'scrap_10', name: 'Akiba LED Strip Pack', x: 8, z: -72, parts: 2 }
 ];
 

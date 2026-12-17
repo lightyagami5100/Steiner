@@ -22,7 +22,7 @@ import { WorldMapUI } from './ui/WorldMapUI';
 import { AkihabaraWorld } from './world/AkihabaraWorld';
 import { AmbientLife } from './world/AmbientLife';
 import { AtmosphericParticles } from './world/AtmosphericParticles';
-import { createNpcActor, createOkabeRig, NpcActor, updateNpcBillboard, updateNpcMarker } from './world/CharacterMeshes';
+import { animateHumanoid, createNpcActor, createOkabeRig, NpcActor, updateNpcMarker } from './world/CharacterMeshes';
 import { InteriorsManager } from './world/Interiors';
 
 interface InteractTarget {
@@ -102,7 +102,8 @@ class SteinsGateGame {
           gameState.toast('Out of Dk Pepper', 'Buy more at any red Dk Pepper vending machine (¥120).', 'amber');
         }
       },
-      onToggleGraphics: () => this.toggleGraphicsStyle()
+      onToggleGraphics: () => this.toggleGraphicsStyle(),
+      onToggleBlueprint: () => this.toggleBlueprintMode()
     });
 
     this.phoneUI = new FlipPhoneUI(document.getElementById('phone-root')!, {
@@ -273,6 +274,17 @@ class SteinsGateGame {
     this.syncModalState();
   }
 
+  private toggleBlueprintMode(): boolean {
+    const next = !this.world.blueprintEnabled;
+    this.world.setBlueprintMode(next);
+    gameState.toast(
+      '3D Architectural CAD Blueprints',
+      next ? 'OSM Structural Wireframe Overlay ON (Press [M] -> CAD Blueprints for schematics)' : 'Blueprint Overlay OFF',
+      'teal'
+    );
+    return next;
+  }
+
   private toggleGraphicsStyle(): string {
     const next = this.renderer.toggleGraphicsStyle();
     gameState.toast(
@@ -364,9 +376,7 @@ class SteinsGateGame {
         } else {
           actor.group.rotation.y = slot.rotY ?? 0;
         }
-        actor.leftArm.rotation.x = Math.sin(elapsed * 2 + slot.x) * 0.06;
-        actor.rightArm.rotation.x = -Math.sin(elapsed * 2 + slot.x) * 0.06;
-        updateNpcBillboard(actor, this.camera.position, elapsed);
+        animateHumanoid(actor.joints, 0, false, false, true, elapsed + slot.x * 0.2);
 
         let badge: '!' | '?' | '' = '';
         if (
@@ -465,7 +475,7 @@ class SteinsGateGame {
     // 4. Outdoor Shrine IBN 5100, Scrap Parts, Vending & Gachapon
     if (curZone === 'akihabara') {
       if (wl.ibnInShrine && !gameState.data.flags.shrineIbnTaken) {
-        if (Math.hypot(px - 10, pz - 129.2) <= 3.0) {
+        if (Math.hypot(px - 14, pz - 187.2) <= 3.2) {
           return {
             label: 'Take IBN 5100 Retro Computer',
             action: () => this.questMgr.onCollectShrineIbn()
@@ -534,6 +544,10 @@ class SteinsGateGame {
       this.toggleGraphicsStyle();
       return;
     }
+    if (this.input.consumePress('KeyB')) {
+      this.toggleBlueprintMode();
+      return;
+    }
 
     if (this.isAnyOverlayOpen()) {
       this.input.clearPresses();
@@ -559,17 +573,17 @@ class SteinsGateGame {
     this.handleGlobalHotkeys();
 
     if (!gameState.data.started) {
-      // Orbit camera gracefully over Akihabara Chuo-dori for Title Screen
+      // Orbit camera gracefully over real-world Akihabara Chuo-dori & Radio Kaikan
       this.titleOrbitAngle += dt * 0.14;
       this.world.group.visible = true;
       this.ambient.group.visible = true;
       this.player.rig.group.visible = false;
       this.camera.position.set(
-        -5 + Math.cos(this.titleOrbitAngle) * 44,
-        22,
-        10 + Math.sin(this.titleOrbitAngle) * 44
+        8 + Math.cos(this.titleOrbitAngle) * 48,
+        24,
+        46 + Math.sin(this.titleOrbitAngle) * 48
       );
-      this.camera.lookAt(12, 8, 12);
+      this.camera.lookAt(12, 8, 52);
       this.dayNight.update(17.6 * 60, new THREE.Vector3(-5, 0, 10), false);
       this.world.update(elapsed, []);
       this.ambient.update(dt, new THREE.Vector3(0, 0, 0), true, false);

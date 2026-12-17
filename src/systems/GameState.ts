@@ -34,7 +34,7 @@ function createInitialState(freeRoam = false): GameStateData {
       ? ['beta_prologue', 'alpha_0571', 'alpha_luka', 'alpha_faris', 'alpha_moeka', 'beta_return', 'steins_gate']
       : ['beta_prologue'],
     zone: 'akihabara',
-    playerPos: { x: -4, y: 0, z: 28, rotY: 0.4 },
+    playerPos: { x: -8, y: 0, z: 65, rotY: -0.4 },
     timeMinutes: 13 * 60 + 30, // 13:30 July 28, 2010
     dayOffset: 0,
     stamina: 100,

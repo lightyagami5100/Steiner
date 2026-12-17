@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Pass } from 'three/examples/jsm/postprocessing/Pass.js';
@@ -13,8 +14,8 @@ export type GraphicsStyle = 'huke_vn' | 'clean_anime';
 const SteinsGateAnimeShader = {
   uniforms: {
     tDiffuse: { value: null },
-    uGrainIntensity: { value: 0.032 },
-    uTintStrength: { value: 1.0 },
+    uGrainIntensity: { value: 0.0 },
+    uTintStrength: { value: 0.25 },
     uTime: { value: 0.0 }
   },
   vertexShader: `
@@ -97,7 +98,9 @@ export class GameRenderer {
   private animeShaderPass: ShaderPass | null = null;
   private bloomPass: UnrealBloomPass | null = null;
   private smaaPass: SMAAPass | null = null;
-  public style: GraphicsStyle = 'huke_vn';
+  private pmremGenerator: THREE.PMREMGenerator;
+  private envInitialized = false;
+  public style: GraphicsStyle = 'clean_anime';
 
   constructor(container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({
@@ -118,6 +121,7 @@ export class GameRenderer {
       defaultAlpha: 1.0,
       defaultKeepAlive: true
     });
+    this.pmremGenerator = new THREE.PMREMGenerator(this.renderer);
 
     container.appendChild(this.renderer.domElement);
 
@@ -173,6 +177,12 @@ export class GameRenderer {
   }
 
   public render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, elapsed = 0): void {
+    if (!this.envInitialized) {
+      this.envInitialized = true;
+      const envRT = this.pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
+      scene.environment = envRT.texture;
+      scene.environmentIntensity = 0.55;
+    }
     const composer = this.ensureComposer(scene, camera);
     if (this.animeShaderPass) {
       this.animeShaderPass.uniforms.uTime.value = elapsed;

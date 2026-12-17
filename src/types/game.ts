@@ -196,6 +196,8 @@ export interface LandmarkDef {
   description: string;
   x: number;
   z: number;
+  lat: number;
+  lon: number;
   spawnX: number;
   spawnZ: number;
   spawnRotY: number;
