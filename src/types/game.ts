@@ -76,7 +76,9 @@ export interface DialogueChoice {
       | 'give_dk_pepper'
       | 'heal_stamina'
       | 'time_leap_prompt'
-      | 'skuld_climax';
+      | 'skuld_climax'
+      | 'give_gift'
+      | 'braun_shift';
     target?: string;
     value?: number;
   };
@@ -219,6 +221,26 @@ export interface DoorTrigger {
   blockedMessage?: (worldline: WorldlineConfig) => string | null;
 }
 
+export interface GameSettings {
+  graphicsQuality: 'high' | 'medium' | 'low';
+  shadows: boolean;
+  bloom: boolean;
+  outlines: boolean;
+  renderScale: number; // 0.65..1.5
+  mouseSensitivity: number; // 0.4..2.2
+  invertY: boolean;
+  masterVolume: number; // 0..1
+  bgmVolume: number; // 0..1
+  sfxVolume: number; // 0..1
+  ambienceVolume: number; // 0..1
+}
+
+export interface CustomWaypoint {
+  x: number;
+  z: number;
+  label: string;
+}
+
 export interface GameStateData {
   started: boolean;
   freeRoamMode: boolean;
@@ -233,6 +255,9 @@ export interface GameStateData {
   dkPepperCount: number;
   yen: number;
   parts: number;
+  items: Record<string, number>;
+  customWaypoint: CustomWaypoint | null;
+  lastBraunShiftDay: number;
   crt42On: boolean;
   crt42ManualOverride: boolean;
   chapter: number;
@@ -249,5 +274,6 @@ export interface GameStateData {
   flags: Record<string, boolean>;
   soundMuted: boolean;
   bgmEnabled: boolean;
+  settings: GameSettings;
 }
 

@@ -83,8 +83,8 @@ export const LANDMARKS: LandmarkDef[] = [
     z: -18,
     lat: 35.6994,
     lon: 139.7725,
-    spawnX: 43,
-    spawnZ: -18,
+    spawnX: 42,
+    spawnZ: -22,
     spawnRotY: Math.PI * 0.5,
     color: '#4ec6ff'
   },

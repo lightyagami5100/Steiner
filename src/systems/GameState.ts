@@ -1,9 +1,20 @@
 import { INITIAL_EMAILS } from '../data/dmails';
+import { getGiftReaction, SHOP_ITEMS } from '../data/items';
 import { QUEST_DEFS } from '../data/quests';
 import { WORLDLINES } from '../data/worldlines';
-import { CharacterId, EmailMessage, GameStateData, TimePeriod, WorldlineId, ZoneId } from '../types/game';
+import {
+  CharacterId,
+  CustomWaypoint,
+  EmailMessage,
+  GameSettings,
+  GameStateData,
+  TimePeriod,
+  WorldlineId,
+  ZoneId
+} from '../types/game';
 
 const SAVE_KEY = 'steins_gate_akihabara_save_v1';
+const SLOT_PREFIX = 'steins_gate_akihabara_slot_';
 
 export type GameEventType =
   | 'stateLoaded'
@@ -15,6 +26,8 @@ export type GameEventType =
   | 'timeChanged'
   | 'affinityChanged'
   | 'crtChanged'
+  | 'settingsChanged'
+  | 'waypointChanged'
   | 'toast';
 
 export interface ToastEvent {
@@ -23,7 +36,33 @@ export interface ToastEvent {
   accent?: 'amber' | 'teal' | 'red' | 'pink';
 }
 
+export interface SaveSlotSummary {
+  slot: 1 | 2 | 3;
+  exists: boolean;
+  savedAt?: string;
+  divergence?: string;
+  worldlineName?: string;
+  chapter?: number;
+  dateLabel?: string;
+}
+
 type Listener<T = unknown> = (payload: T) => void;
+
+export function createDefaultSettings(): GameSettings {
+  return {
+    graphicsQuality: 'high',
+    shadows: true,
+    bloom: true,
+    outlines: true,
+    renderScale: 1.0,
+    mouseSensitivity: 1.0,
+    invertY: false,
+    masterVolume: 0.7,
+    bgmVolume: 0.65,
+    sfxVolume: 0.85,
+    ambienceVolume: 0.7
+  };
+}
 
 function createInitialState(freeRoam = false): GameStateData {
   return {
@@ -35,14 +74,17 @@ function createInitialState(freeRoam = false): GameStateData {
       : ['beta_prologue'],
     zone: 'akihabara',
     playerPos: { x: -8, y: 0, z: 65, rotY: -0.4 },
-    timeMinutes: 13 * 60 + 30, // 13:30 July 28, 2010
+    timeMinutes: 13 * 60 + 30,
     dayOffset: 0,
     stamina: 100,
     maxStamina: 100,
     dkPepperCount: 2,
     yen: 1500,
     parts: freeRoam ? 12 : 4,
-    crt42On: true, // Afternoon workshop hours (12:00-18:00) start ON
+    items: {},
+    customWaypoint: null,
+    lastBraunShiftDay: -1,
+    crt42On: true,
     crt42ManualOverride: false,
     chapter: freeRoam ? 6 : 1,
     completedObjectives: [],
@@ -50,7 +92,7 @@ function createInitialState(freeRoam = false): GameStateData {
     sentDmails: [],
     collectedUpas: [],
     collectedScraps: [],
-    craftedGadgets: [8], // PhoneWave (FG-08) is in the lab from the start
+    craftedGadgets: [8],
     vendingVisited: [],
     rainetWins: 0,
     affinity: {
@@ -67,7 +109,8 @@ function createInitialState(freeRoam = false): GameStateData {
     emails: INITIAL_EMAILS.map((m) => ({ ...m })),
     flags: {},
     soundMuted: false,
-    bgmEnabled: true
+    bgmEnabled: true,
+    settings: createDefaultSettings()
   };
 }
 
@@ -109,9 +152,29 @@ export class GameStateStore {
   }
 
   public startNewGame(freeRoam = false): void {
+    const prevSettings = this.data.settings;
     this.data = createInitialState(freeRoam);
+    this.data.settings = { ...createDefaultSettings(), ...prevSettings };
     this.save();
     this.emit('stateLoaded');
+    this.emit('settingsChanged', this.data.settings);
+    this.emit('worldlineChanged', this.data.worldline);
+    this.emit('questUpdated');
+    this.emit('inventoryUpdated');
+    this.emit('emailReceived');
+  }
+
+  private hydrateLoaded(parsed: Partial<GameStateData>): void {
+    const def = createInitialState(Boolean(parsed.freeRoamMode));
+    this.data = {
+      ...def,
+      ...parsed,
+      items: { ...(parsed.items ?? {}) },
+      settings: { ...createDefaultSettings(), ...(parsed.settings ?? {}) },
+      started: true
+    };
+    this.emit('stateLoaded');
+    this.emit('settingsChanged', this.data.settings);
     this.emit('worldlineChanged', this.data.worldline);
     this.emit('questUpdated');
     this.emit('inventoryUpdated');
@@ -122,17 +185,7 @@ export class GameStateStore {
     try {
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return false;
-      const parsed = JSON.parse(raw) as GameStateData;
-      this.data = {
-        ...createInitialState(Boolean(parsed.freeRoamMode)),
-        ...parsed,
-        started: true
-      };
-      this.emit('stateLoaded');
-      this.emit('worldlineChanged', this.data.worldline);
-      this.emit('questUpdated');
-      this.emit('inventoryUpdated');
-      this.emit('emailReceived');
+      this.hydrateLoaded(JSON.parse(raw) as Partial<GameStateData>);
       return true;
     } catch {
       return false;
@@ -146,6 +199,71 @@ export class GameStateStore {
     } catch {
       // ignore storage quota failures
     }
+  }
+
+  public saveToSlot(slot: 1 | 2 | 3): void {
+    try {
+      if (!this.data.started) return;
+      const payload = {
+        savedAt: new Date().toLocaleTimeString(),
+        dateLabel: this.getFormattedDateTime(),
+        data: this.data
+      };
+      localStorage.setItem(`${SLOT_PREFIX}${slot}`, JSON.stringify(payload));
+      this.save();
+      this.toast(`Saved to Slot ${slot}`, `${this.getFormattedDateTime()} • ${this.getWorldlineConfig().divergence}%`, 'teal');
+    } catch {
+      this.toast('Save Failed', 'Browser storage quota unavailable.', 'red');
+    }
+  }
+
+  public loadFromSlot(slot: 1 | 2 | 3): boolean {
+    try {
+      const raw = localStorage.getItem(`${SLOT_PREFIX}${slot}`);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw) as { data?: GameStateData };
+      if (!parsed.data) return false;
+      this.hydrateLoaded(parsed.data);
+      this.save();
+      this.toast(`Loaded Slot ${slot}`, `${this.getFormattedDateTime()} • ${this.getWorldlineConfig().divergence}%`, 'teal');
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  public listSaveSlots(): SaveSlotSummary[] {
+    return ([1, 2, 3] as const).map((slot) => {
+      try {
+        const raw = localStorage.getItem(`${SLOT_PREFIX}${slot}`);
+        if (!raw) return { slot, exists: false };
+        const parsed = JSON.parse(raw) as { savedAt?: string; dateLabel?: string; data?: GameStateData };
+        const wl = parsed.data ? WORLDLINES[parsed.data.worldline] : undefined;
+        return {
+          slot,
+          exists: Boolean(parsed.data),
+          savedAt: parsed.savedAt,
+          dateLabel: parsed.dateLabel,
+          divergence: wl?.divergence,
+          worldlineName: wl?.name,
+          chapter: parsed.data?.chapter
+        };
+      } catch {
+        return { slot, exists: false };
+      }
+    });
+  }
+
+  public updateSettings(patch: Partial<GameSettings>): void {
+    this.data.settings = { ...this.data.settings, ...patch };
+    this.emit('settingsChanged', this.data.settings);
+    this.save();
+  }
+
+  public setCustomWaypoint(wp: CustomWaypoint | null): void {
+    this.data.customWaypoint = wp;
+    this.emit('waypointChanged', wp);
+    this.save();
   }
 
   public getWorldlineConfig() {
@@ -173,7 +291,10 @@ export class GameStateStore {
 
   public advanceTime(minutesDelta: number): void {
     const prevPeriod = this.getTimePeriod();
-    const total = this.data.timeMinutes + minutesDelta;
+    let total = this.data.timeMinutes + minutesDelta;
+    if (total < 0) {
+      total += 24 * 60;
+    }
     if (total >= 24 * 60) {
       this.data.dayOffset += Math.floor(total / (24 * 60));
       this.data.timeMinutes = total % (24 * 60);
@@ -182,7 +303,6 @@ export class GameStateStore {
       this.data.timeMinutes = total;
     }
 
-    // Mr. Braun turns the 42" CRT on between 12:00 and 18:00 unless manually flipped
     if (!this.data.crt42ManualOverride) {
       const hour = this.data.timeMinutes / 60;
       const shouldAutoOn = hour >= 12 && hour < 18;
@@ -198,6 +318,19 @@ export class GameStateStore {
     } else {
       this.emit('timeChanged', { periodChanged: false, period: nextPeriod });
     }
+  }
+
+  public setTimeOfDay(targetMinutes: number): void {
+    if (targetMinutes <= this.data.timeMinutes) {
+      this.data.dayOffset += 1;
+    }
+    this.data.timeMinutes = targetMinutes;
+    this.data.crt42ManualOverride = false;
+    const hour = targetMinutes / 60;
+    this.data.crt42On = hour >= 12 && hour < 18;
+    this.emit('crtChanged', this.data.crt42On);
+    this.emit('timeChanged', { periodChanged: true, period: this.getTimePeriod() });
+    this.save();
   }
 
   public toggleCrt42(force?: boolean): boolean {
@@ -228,13 +361,13 @@ export class GameStateStore {
     if (this.data.completedObjectives.includes(objId)) return false;
     this.data.completedObjectives.push(objId);
 
-    // Check if any quest just finished
     for (const q of QUEST_DEFS) {
       if (this.data.completedQuests.includes(q.id)) continue;
       const allDone = q.objectives.every((o) => this.data.completedObjectives.includes(o.id));
       if (allDone) {
         this.data.completedQuests.push(q.id);
-        this.toast('Quest Completed', q.title, 'teal');
+        this.data.yen += 500;
+        this.toast('Quest Completed (+¥500)', q.title, 'teal');
         if (q.isMain && q.chapter >= this.data.chapter && this.data.chapter < 6) {
           this.data.chapter = q.chapter + 1;
         }
@@ -242,6 +375,7 @@ export class GameStateStore {
     }
 
     this.emit('questUpdated');
+    this.emit('inventoryUpdated');
     this.save();
     return true;
   }
@@ -294,7 +428,67 @@ export class GameStateStore {
     this.save();
     return true;
   }
+
+  public buyItem(itemId: string): { ok: boolean; message: string } {
+    const def = SHOP_ITEMS.find((i) => i.id === itemId);
+    if (!def) return { ok: false, message: 'Unknown item.' };
+    if (this.data.yen < def.priceYen) {
+      return { ok: false, message: `Need ¥${def.priceYen} (you have ¥${this.data.yen}).` };
+    }
+    this.data.yen -= def.priceYen;
+    if (def.partsGain) {
+      this.data.parts += def.partsGain;
+      this.emit('inventoryUpdated');
+      this.save();
+      return { ok: true, message: `Bought ${def.name} (+${def.partsGain} Parts)!` };
+    }
+    this.data.items[itemId] = (this.data.items[itemId] ?? 0) + 1;
+    this.emit('inventoryUpdated');
+    this.save();
+    return { ok: true, message: `Purchased ${def.name}!` };
+  }
+
+  public useFoodItem(itemId: string): boolean {
+    const count = this.data.items[itemId] ?? 0;
+    const def = SHOP_ITEMS.find((i) => i.id === itemId);
+    if (count <= 0 || !def?.staminaRestore) return false;
+    this.data.items[itemId] = count - 1;
+    if (this.data.items[itemId] <= 0) delete this.data.items[itemId];
+    this.data.stamina = Math.min(this.data.maxStamina, this.data.stamina + def.staminaRestore);
+    this.emit('inventoryUpdated');
+    this.toast(`Ate ${def.name}`, `Restored +${def.staminaRestore} Stamina!`, 'amber');
+    this.save();
+    return true;
+  }
+
+  public giveGiftToNpc(itemId: string, charId: Exclude<CharacterId, 'okabe'>): string | null {
+    const count = this.data.items[itemId] ?? 0;
+    if (count <= 0) return null;
+    this.data.items[itemId] = count - 1;
+    if (this.data.items[itemId] <= 0) delete this.data.items[itemId];
+    const reaction = getGiftReaction(itemId, charId);
+    this.addAffinity(charId, reaction.affinity);
+    this.emit('inventoryUpdated');
+    this.save();
+    return reaction.line;
+  }
+
+  public workBraunShift(): { ok: boolean; message: string } {
+    if (this.data.lastBraunShiftDay === this.data.dayOffset) {
+      return { ok: false, message: 'Already finished today’s CRT repair shift! Rest until tomorrow or check back later.' };
+    }
+    this.data.lastBraunShiftDay = this.data.dayOffset;
+    this.data.yen += 600;
+    this.data.parts += 1;
+    this.advanceTime(90);
+    this.addAffinity('braun', 10);
+    this.emit('inventoryUpdated');
+    this.save();
+    return {
+      ok: true,
+      message: 'Recapped three 29" Trinitron CRTs (+¥600, +1 Part, Affinity +10, +1.5h).'
+    };
+  }
 }
 
 export const gameState = new GameStateStore();
-

@@ -14,7 +14,7 @@ export const CHARACTERS: Record<Exclude<CharacterId, 'okabe'>, CharacterDef> = {
     heightScale: 0.96,
     schedules: {
       morning: { period: 'morning', zone: 'lab', x: 2.2, z: -1.5, rotY: -0.6, activity: 'Inspecting PhoneWave data' },
-      afternoon: { period: 'afternoon', zone: 'akihabara', x: 43, z: -16, rotY: -1.2, activity: 'Debating at UPX Skybridge' },
+      afternoon: { period: 'afternoon', zone: 'akihabara', x: 42, z: -22, rotY: -1.2, activity: 'Debating at UPX Skybridge' },
       evening: { period: 'evening', zone: 'lab', x: 2.4, z: -2.0, rotY: -0.4, activity: 'Building Time Leap Headset' },
       night: { period: 'night', zone: 'lab', x: -1.8, z: -3.2, rotY: 0.3, activity: 'Reviewing Kerr black hole notes' }
     },
@@ -29,7 +29,7 @@ export const CHARACTERS: Record<Exclude<CharacterId, 'okabe'>, CharacterDef> = {
         return { zone: 'akihabara', x: 16, z: 86, rotY: -1.3, activity: 'Meeting Okabe in Akihabara' };
       }
       if (chapter <= 2 && worldline === 'alpha_0571') {
-        return { zone: 'akihabara', x: 43, z: -16, rotY: -1.4, activity: 'Near Akihabara UPX' };
+        return { zone: 'akihabara', x: 42, z: -22, rotY: -1.4, activity: 'Near Akihabara UPX' };
       }
       return null;
     }

@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { CHARACTERS } from '../data/characters';
 import { createToonMaterial, disableOutline } from '../engine/AnimeMaterials';
+import { loadFabricMicroMaps } from '../engine/AssetTextures';
 import { PlayerRig } from '../engine/PlayerController';
 import { CharacterId } from '../types/game';
+import { createUmbrella } from './PropModels';
 
 export interface HumanoidJoints {
   hips: THREE.Group;
@@ -19,14 +21,21 @@ export interface HumanoidJoints {
   coatPanels: THREE.Object3D[];
 }
 
+export type IdleStyle = 'default' | 'sweep' | 'phone' | 'typing' | 'arms_crossed' | 'wave';
+
 export interface NpcActor {
   id: Exclude<CharacterId, 'okabe'>;
   group: THREE.Group;
   joints: HumanoidJoints;
+  umbrella: THREE.Group;
   markerSprite: THREE.Sprite;
   markerCanvas: HTMLCanvasElement;
   markerTexture: THREE.CanvasTexture;
   lastMarkerKey: string;
+  barkSprite: THREE.Sprite;
+  barkCanvas: HTMLCanvasElement;
+  barkTexture: THREE.CanvasTexture;
+  lastBarkText: string;
 }
 
 interface FaceSpec {
@@ -512,10 +521,18 @@ function buildArticulatedHumanoid(
   const root = new THREE.Group();
   root.scale.set(widthScale, heightScale, widthScale);
 
+  const fabric = loadFabricMicroMaps(4, 4);
+  const createClothMat = (col: string) => {
+    const m = createToonMaterial({ color: col, outlineThickness: outlineT });
+    m.bumpMap = fabric.normalMap;
+    m.bumpScale = 0.008;
+    return m;
+  };
+
   const skinMat = createToonMaterial({ color: skinColor, outlineThickness: outlineT });
-  const torsoMat = createToonMaterial({ color: torsoColor, outlineThickness: outlineT });
-  const legMat = createToonMaterial({ color: legColor, outlineThickness: outlineT });
-  const armMat = createToonMaterial({ color: armColor, outlineThickness: outlineT });
+  const torsoMat = createClothMat(torsoColor);
+  const legMat = id === 'mayuri' || id === 'faris' || id === 'kurisu' ? skinMat : createClothMat(legColor);
+  const armMat = armColor === skinColor ? skinMat : createClothMat(armColor);
   const shoeMat = createToonMaterial({ color: shoeColor, outlineThickness: outlineT });
 
   // Ground contact shadow disc
@@ -754,7 +771,9 @@ export function animateHumanoid(
   isMoving: boolean,
   isSprinting: boolean,
   onGround: boolean,
-  elapsed: number
+  elapsed: number,
+  idleStyle: IdleStyle = 'default',
+  holdingUmbrella = false
 ): void {
   if (!onGround) {
     joints.hips.position.y = 0.88;
@@ -783,17 +802,25 @@ export function animateHumanoid(
     joints.leftKnee.rotation.x = Math.max(0, -s * 0.78 + 0.15);
     joints.rightKnee.rotation.x = Math.max(0, s * 0.78 + 0.15);
 
-    // Arms & elbow flex
+    // Arms & elbow flex (right arm holds umbrella forward if raining)
     joints.leftShoulder.rotation.x = -s * stride * 0.75;
-    joints.rightShoulder.rotation.x = s * stride * 0.75;
+    joints.leftShoulder.rotation.z = 0;
     joints.leftElbow.rotation.x = -0.32 - Math.max(0, s * 0.35);
-    joints.rightElbow.rotation.x = -0.32 - Math.max(0, -s * 0.35);
+    if (holdingUmbrella) {
+      joints.rightShoulder.rotation.x = -0.78;
+      joints.rightShoulder.rotation.z = 0.05;
+      joints.rightElbow.rotation.x = -0.75;
+    } else {
+      joints.rightShoulder.rotation.x = s * stride * 0.75;
+      joints.rightShoulder.rotation.z = 0;
+      joints.rightElbow.rotation.x = -0.32 - Math.max(0, -s * 0.35);
+    }
 
     for (const panel of joints.coatPanels) {
       panel.rotation.x = 0.08 + Math.abs(s) * (isSprinting ? 0.26 : 0.12);
     }
   } else {
-    // Calm anime idle breathing
+    // Calm anime idle breathing + contextual NPC pose
     const breath = Math.sin(elapsed * 2.1);
     joints.hips.position.y = 0.88 + breath * 0.006;
     joints.torso.rotation.x = 0;
@@ -802,10 +829,51 @@ export function animateHumanoid(
     joints.rightHip.rotation.x = 0;
     joints.leftKnee.rotation.x = 0;
     joints.rightKnee.rotation.x = 0;
-    joints.leftShoulder.rotation.x = breath * 0.03;
-    joints.rightShoulder.rotation.x = -breath * 0.03;
-    joints.leftElbow.rotation.x = -0.14;
-    joints.rightElbow.rotation.x = -0.14;
+    joints.leftShoulder.rotation.z = 0;
+    joints.rightShoulder.rotation.z = 0;
+
+    if (holdingUmbrella) {
+      joints.leftShoulder.rotation.x = breath * 0.03;
+      joints.leftElbow.rotation.x = -0.14;
+      joints.rightShoulder.rotation.x = -0.82;
+      joints.rightElbow.rotation.x = -0.74;
+    } else if (idleStyle === 'wave') {
+      joints.leftShoulder.rotation.x = breath * 0.04;
+      joints.leftElbow.rotation.x = -0.15;
+      joints.rightShoulder.rotation.x = -2.45;
+      joints.rightShoulder.rotation.z = 0.35 + Math.sin(elapsed * 7.5) * 0.26;
+      joints.rightElbow.rotation.x = -0.45 + Math.sin(elapsed * 7.5) * 0.2;
+    } else if (idleStyle === 'phone') {
+      joints.leftShoulder.rotation.x = 0.04;
+      joints.leftElbow.rotation.x = -0.18;
+      joints.rightShoulder.rotation.x = -0.72 + Math.sin(elapsed * 5.2) * 0.03;
+      joints.rightElbow.rotation.x = -1.05 + Math.sin(elapsed * 8.0) * 0.04;
+      joints.torso.rotation.x = 0.06;
+    } else if (idleStyle === 'typing') {
+      joints.leftShoulder.rotation.x = -0.62 + Math.sin(elapsed * 12) * 0.05;
+      joints.rightShoulder.rotation.x = -0.62 + Math.cos(elapsed * 13) * 0.05;
+      joints.leftElbow.rotation.x = -0.95;
+      joints.rightElbow.rotation.x = -0.95;
+    } else if (idleStyle === 'arms_crossed') {
+      joints.leftShoulder.rotation.x = -0.58;
+      joints.leftShoulder.rotation.z = -0.42;
+      joints.leftElbow.rotation.x = -1.05;
+      joints.rightShoulder.rotation.x = -0.58;
+      joints.rightShoulder.rotation.z = 0.42;
+      joints.rightElbow.rotation.x = -1.05;
+    } else if (idleStyle === 'sweep') {
+      const sw = Math.sin(elapsed * 2.8);
+      joints.torso.rotation.y = sw * 0.24;
+      joints.leftShoulder.rotation.x = -0.45 + sw * 0.16;
+      joints.rightShoulder.rotation.x = -0.55 - sw * 0.16;
+      joints.leftElbow.rotation.x = -0.45;
+      joints.rightElbow.rotation.x = -0.5;
+    } else {
+      joints.leftShoulder.rotation.x = breath * 0.03;
+      joints.rightShoulder.rotation.x = -breath * 0.03;
+      joints.leftElbow.rotation.x = -0.14;
+      joints.rightElbow.rotation.x = -0.14;
+    }
     for (const panel of joints.coatPanels) {
       panel.rotation.x = 0.02 + Math.abs(breath) * 0.02;
     }
@@ -853,6 +921,23 @@ export function createNpcActor(id: Exclude<CharacterId, 'okabe'>): NpcActor {
     0.0032
   );
 
+  // Umbrella for Tokyo summer showers (attached to right elbow/hand)
+  const umbrellaColors: Record<Exclude<CharacterId, 'okabe'>, string> = {
+    kurisu: '#9c3232',
+    mayuri: '#7cc6f0',
+    daru: '#3f5d45',
+    suzuha: '#dff2ff',
+    faris: '#f280b8',
+    luka: '#a63333',
+    moeka: '#2d3140',
+    braun: '#332924'
+  };
+  const umbrella = createUmbrella(umbrellaColors[id]);
+  umbrella.position.set(0, -0.24, 0.05);
+  umbrella.rotation.x = 1.48;
+  umbrella.visible = false;
+  joints.rightElbow.add(umbrella);
+
   // Floating Nameplate + Quest Marker Sprite (never outlined)
   const markerCanvas = document.createElement('canvas');
   markerCanvas.width = 256;
@@ -867,15 +952,73 @@ export function createNpcActor(id: Exclude<CharacterId, 'okabe'>): NpcActor {
   markerSprite.scale.set(2.15, 0.7, 1);
   root.add(markerSprite);
 
+  // Ambient Overhead Speech Bark Bubble Sprite
+  const barkCanvas = document.createElement('canvas');
+  barkCanvas.width = 440;
+  barkCanvas.height = 110;
+  const barkTexture = new THREE.CanvasTexture(barkCanvas);
+  barkTexture.colorSpace = THREE.SRGBColorSpace;
+  const barkMat = disableOutline(
+    new THREE.SpriteMaterial({ map: barkTexture, transparent: true, depthTest: false })
+  );
+  const barkSprite = new THREE.Sprite(barkMat);
+  barkSprite.position.set(0, 2.86 * def.heightScale, 0);
+  barkSprite.scale.set(3.4, 0.85, 1);
+  barkSprite.visible = false;
+  root.add(barkSprite);
+
   return {
     id,
     group: root,
     joints,
+    umbrella,
     markerSprite,
     markerCanvas,
     markerTexture,
-    lastMarkerKey: ''
+    lastMarkerKey: '',
+    barkSprite,
+    barkCanvas,
+    barkTexture,
+    lastBarkText: ''
   };
+}
+
+export function updateNpcBark(actor: NpcActor, text: string | null): void {
+  if (!text) {
+    actor.barkSprite.visible = false;
+    return;
+  }
+  actor.barkSprite.visible = true;
+  if (actor.lastBarkText === text) return;
+  actor.lastBarkText = text;
+
+  const ctx = actor.barkCanvas.getContext('2d')!;
+  ctx.clearRect(0, 0, 440, 110);
+
+  ctx.fillStyle = 'rgba(14, 18, 28, 0.9)';
+  ctx.beginPath();
+  ctx.roundRect(14, 10, 412, 72, 16);
+  ctx.fill();
+  ctx.strokeStyle = '#ff9a42';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // Speech pointer triangle
+  ctx.fillStyle = 'rgba(14, 18, 28, 0.9)';
+  ctx.beginPath();
+  ctx.moveTo(206, 82);
+  ctx.lineTo(220, 102);
+  ctx.lineTo(234, 82);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#f8f5ef';
+  ctx.font = 'bold 21px "Rajdhani", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 220, 46, 384);
+
+  actor.barkTexture.needsUpdate = true;
 }
 
 export function updateNpcMarker(actor: NpcActor, name: string, badge: '!' | '?' | ''): void {

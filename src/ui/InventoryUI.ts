@@ -1,5 +1,6 @@
 import { CHARACTERS } from '../data/characters';
 import { FUTURE_GADGETS, UPA_CAPSULES } from '../data/gadgets';
+import { SHOP_ITEMS } from '../data/items';
 import { QUEST_DEFS } from '../data/quests';
 import { audioEngine } from '../engine/AudioEngine';
 import { gameState } from '../systems/GameState';
@@ -126,11 +127,32 @@ export class InventoryUI {
         </div>
       `;
     } else {
+      const ownedItems = Object.entries(gameState.data.items).filter(([, qty]) => qty > 0);
+      const bagHtml =
+        ownedItems.length === 0
+          ? '<div style="font-size:12px;color:#9eb0cc">No snacks or gifts in bag yet. Visit MayQueen+Nyan² or the Akiba Junk & Gift Stall!</div>'
+          : ownedItems
+              .map(([id, qty]) => {
+                const def = SHOP_ITEMS.find((i) => i.id === id);
+                if (!def) return '';
+                return `
+                  <div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid rgba(255,255,255,0.08)">
+                    <span style="font-size:13px;color:#eef2fa">${def.name} ×${qty}</span>
+                    ${
+                      def.staminaRestore
+                        ? `<button class="sg-btn" data-eat-id="${id}" style="padding:2px 8px;font-size:11px">Eat (+${def.staminaRestore} Sta)</button>`
+                        : '<span style="font-size:11px;color:#ff9ad1">Talk to Lab Mem to Gift</span>'
+                    }
+                  </div>
+                `;
+              })
+              .join('');
+
       bodyHtml = `
-        <div class="phone-card" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px">
+        <div class="phone-card" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px">
           <div>
-            <strong>Lab Stash & Audio Settings</strong>
-            <div style="font-size:13px;color:#cbd5e6">Dk Pepper Cans: ${gameState.data.dkPepperCount} • RaiNet Wins: ${gameState.data.rainetWins} • Yen: ¥${gameState.data.yen}</div>
+            <strong>Lab Stash & Quick Audio</strong>
+            <div style="font-size:13px;color:#cbd5e6">Dk Pepper Cans: ${gameState.data.dkPepperCount} • RaiNet Wins: ${gameState.data.rainetWins} • Yen: ¥${gameState.data.yen.toLocaleString()}</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button class="sg-btn" id="btn-drink-dk" ${gameState.data.dkPepperCount > 0 ? '' : 'disabled'}>Drink Dk Pepper</button>
@@ -139,19 +161,26 @@ export class InventoryUI {
             <button class="sg-btn" id="btn-reset-save" style="border-color:#ff4c58">Reset Save</button>
           </div>
         </div>
+        <div class="phone-card" style="margin-bottom:12px">
+          <strong style="color:#3de0c8">Backpack (Snacks & Lab Mem Gifts)</strong>
+          <div style="margin-top:6px">${bagHtml}</div>
+        </div>
         <div class="grid-2">
           ${(Object.keys(CHARACTERS) as Array<Exclude<CharacterId, 'okabe'>>)
             .map((cid) => {
               const def = CHARACTERS[cid];
               const aff = gameState.data.affinity[cid] ?? 0;
               return `
-                <div class="phone-card">
-                  <div style="display:flex;justify-content:space-between">
-                    <strong style="color:#ffd29d">${def.name}</strong>
-                    <span style="font-size:12px;color:#ff82c4">${def.labMemNo} • ${aff}%</span>
+                <div class="phone-card" style="display:flex;gap:10px;align-items:center">
+                  <img src="/assets/characters/${cid}_full.png" alt="${def.name}" style="width:48px;height:66px;object-fit:contain;border-radius:4px;background:rgba(255,255,255,0.04)" />
+                  <div style="flex:1">
+                    <div style="display:flex;justify-content:space-between">
+                      <strong style="color:#ffd29d">${def.name}</strong>
+                      <span style="font-size:12px;color:#ff82c4">${def.labMemNo} • ${aff}%</span>
+                    </div>
+                    <div style="font-size:12px;color:#9eb0cc">${def.title}</div>
+                    <div class="stamina-bar-bg"><div class="stamina-bar-fill" style="width:${aff}%;background:#ff82c4"></div></div>
                   </div>
-                  <div style="font-size:12px;color:#9eb0cc">${def.title}</div>
-                  <div class="stamina-bar-bg"><div class="stamina-bar-fill" style="width:${aff}%;background:#ff82c4"></div></div>
                 </div>
               `;
             })
@@ -169,7 +198,7 @@ export class InventoryUI {
               <button class="sg-btn ${this.tab === 'quests' ? 'primary' : ''}" data-jtab="quests">Quests</button>
               <button class="sg-btn ${this.tab === 'gadgets' ? 'primary' : ''}" data-jtab="gadgets">Gadgets #1-#8</button>
               <button class="sg-btn ${this.tab === 'upas' ? 'primary' : ''}" data-jtab="upas">Upas</button>
-              <button class="sg-btn ${this.tab === 'labmems' ? 'primary' : ''}" data-jtab="labmems">Lab Mems & Options</button>
+              <button class="sg-btn ${this.tab === 'labmems' ? 'primary' : ''}" data-jtab="labmems">Lab Mems & Bag</button>
               <button class="sg-btn" id="journal-close">Close [J]</button>
             </div>
           </div>
@@ -190,6 +219,15 @@ export class InventoryUI {
         audioEngine.playQuestComplete();
         this.handlers.onCraftGadget(id);
         this.render();
+      };
+    });
+    this.root.querySelectorAll('[data-eat-id]').forEach((b) => {
+      (b as HTMLButtonElement).onclick = () => {
+        const id = (b as HTMLElement).dataset.eatId!;
+        if (gameState.useFoodItem(id)) {
+          audioEngine.playShopPurchase();
+          this.render();
+        }
       };
     });
     this.root.querySelector('#btn-drink-dk')?.addEventListener('click', () => {
@@ -214,4 +252,3 @@ export class InventoryUI {
     });
   }
 }
-

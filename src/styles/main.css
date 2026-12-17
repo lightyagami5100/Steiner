@@ -872,3 +872,41 @@ body {
   gap: 12px;
 }
 
+/* Top-Center Open-World Compass Bar */
+.hud-compass-wrap {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  background: var(--bg-obsidian);
+  border: 1px solid var(--border-amber);
+  border-radius: 999px;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.52);
+  pointer-events: none;
+}
+
+.hud-compass-wrap canvas {
+  display: block;
+}
+
+/* Photo Mode Toolbar */
+.photo-mode-bar {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 85;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 18px;
+  background: rgba(11, 14, 22, 0.92);
+  border: 1px solid var(--world-teal);
+  border-radius: 999px;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.65);
+}
+

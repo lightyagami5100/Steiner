@@ -15,9 +15,13 @@ export class PlayerController {
   public camYaw = -0.4;
   public camPitch = 0.25;
   public camDist = 5.8;
+  public mouseSensitivity = 1.0;
+  public invertY = false;
+
   private velY = 0;
   private onGround = true;
   private walkPhase = 0;
+  private prevStepSign = 1;
   private elapsed = 0;
 
   constructor(
@@ -37,16 +41,32 @@ export class PlayerController {
     this.rig.group.rotation.y = this.rotY;
   }
 
+  public updatePhotoCamera(dt: number): void {
+    const mouse = this.input.consumeMouse();
+    const ySign = this.invertY ? -1 : 1;
+    this.camYaw -= mouse.dx * 0.0042 * this.mouseSensitivity;
+    this.camPitch = Math.max(-0.28, Math.min(1.15, this.camPitch + mouse.dy * 0.0038 * this.mouseSensitivity * ySign));
+    this.camDist = Math.max(2.0, Math.min(18.0, this.camDist + mouse.wheel * 0.0045));
+
+    const targetLook = new THREE.Vector3(this.position.x, this.position.y + 1.35, this.position.z);
+    const camX = targetLook.x + Math.sin(this.camYaw) * Math.cos(this.camPitch) * this.camDist;
+    const camY = Math.max(0.45, targetLook.y + Math.sin(this.camPitch) * this.camDist);
+    const camZ = targetLook.z + Math.cos(this.camYaw) * Math.cos(this.camPitch) * this.camDist;
+    this.camera.position.lerp(new THREE.Vector3(camX, camY, camZ), Math.min(1, dt * 16));
+    this.camera.lookAt(targetLook);
+  }
+
   public update(
     dt: number,
     zone: ZoneId,
     stamina: number,
     maxStamina: number
-  ): { stamina: number; isMoving: boolean; isSprinting: boolean } {
+  ): { stamina: number; isMoving: boolean; isSprinting: boolean; stepTriggered: boolean } {
     this.elapsed += dt;
     const mouse = this.input.consumeMouse();
-    this.camYaw -= mouse.dx * 0.0042;
-    this.camPitch = Math.max(-0.22, Math.min(1.05, this.camPitch + mouse.dy * 0.0038));
+    const ySign = this.invertY ? -1 : 1;
+    this.camYaw -= mouse.dx * 0.0042 * this.mouseSensitivity;
+    this.camPitch = Math.max(-0.22, Math.min(1.05, this.camPitch + mouse.dy * 0.0038 * this.mouseSensitivity * ySign));
     this.camDist = Math.max(3.2, Math.min(11.5, this.camDist + mouse.wheel * 0.0045));
 
     let moveForward = 0;
@@ -67,6 +87,7 @@ export class PlayerController {
       nextStamina = Math.min(maxStamina, stamina + dt * 14);
     }
 
+    let stepTriggered = false;
     if (isMoving) {
       const sin = Math.sin(this.camYaw);
       const cos = Math.cos(this.camYaw);
@@ -96,6 +117,11 @@ export class PlayerController {
       this.rotY += diff * Math.min(1, dt * 13);
 
       this.walkPhase += dt * (isSprinting ? 13.5 : 8.8);
+      const sign = Math.sin(this.walkPhase) >= 0 ? 1 : -1;
+      if (this.onGround && sign !== this.prevStepSign) {
+        stepTriggered = true;
+      }
+      this.prevStepSign = sign;
     } else {
       this.walkPhase = 0;
     }
@@ -111,15 +137,14 @@ export class PlayerController {
         this.position.y = 0;
         this.velY = 0;
         this.onGround = true;
+        stepTriggered = true;
       }
     }
 
-    // Animate true 14-joint articulated 3D Okabe skeleton
     this.rig.group.position.copy(this.position);
     this.rig.group.rotation.y = this.rotY;
     animateHumanoid(this.rig.joints, this.walkPhase, isMoving, isSprinting, this.onGround, this.elapsed);
 
-    // Smooth sprint FOV boost (58° -> 63°)
     const targetFov = isSprinting ? 63 : 58;
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 8);
@@ -135,6 +160,6 @@ export class PlayerController {
     this.camera.position.lerp(new THREE.Vector3(camX, camY, camZ), Math.min(1, dt * 14));
     this.camera.lookAt(targetLook);
 
-    return { stamina: nextStamina, isMoving, isSprinting };
+    return { stamina: nextStamina, isMoving, isSprinting, stepTriggered };
   }
 }

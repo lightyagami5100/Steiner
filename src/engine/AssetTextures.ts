@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 const loader = new THREE.TextureLoader();
+const textureCache = new Map<string, THREE.Texture>();
 
 export interface LoadedTextureOpts {
   repeatX?: number;
@@ -8,14 +9,66 @@ export interface LoadedTextureOpts {
   srgb?: boolean;
 }
 
-export function loadWorldTexture(filename: string, opts: LoadedTextureOpts = {}): THREE.Texture {
-  const tex = loader.load(`/assets/textures/${filename}`);
-  tex.colorSpace = opts.srgb !== false ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+export interface PbrMapSuite {
+  map: THREE.Texture;
+  normalMap: THREE.Texture;
+  roughnessMap: THREE.Texture;
+  emissiveMap?: THREE.Texture;
+}
+
+function loadCached(url: string, srgb: boolean, repeatX: number, repeatY: number): THREE.Texture {
+  const key = `${url}|${srgb}|${repeatX}|${repeatY}`;
+  const existing = textureCache.get(key);
+  if (existing) return existing;
+
+  const tex = loader.load(url);
+  tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(opts.repeatX ?? 1, opts.repeatY ?? 1);
+  tex.repeat.set(repeatX, repeatY);
   tex.anisotropy = 8;
+  textureCache.set(key, tex);
   return tex;
+}
+
+export function loadWorldTexture(filename: string, opts: LoadedTextureOpts = {}): THREE.Texture {
+  return loadCached(
+    `/assets/textures/${filename}`,
+    opts.srgb !== false,
+    opts.repeatX ?? 1,
+    opts.repeatY ?? 1
+  );
+}
+
+export function loadPbrMaps(
+  baseName: string,
+  opts: { repeatX?: number; repeatY?: number; hasEmissive?: boolean } = {}
+): PbrMapSuite {
+  const rx = opts.repeatX ?? 1;
+  const ry = opts.repeatY ?? 1;
+  const suite: PbrMapSuite = {
+    map: loadCached(`/assets/textures/pbr/${baseName}_albedo.jpg`, true, rx, ry),
+    normalMap: loadCached(`/assets/textures/pbr/${baseName}_normal.png`, false, rx, ry),
+    roughnessMap: loadCached(`/assets/textures/pbr/${baseName}_roughness.jpg`, false, rx, ry)
+  };
+  if (opts.hasEmissive) {
+    suite.emissiveMap = loadCached(`/assets/textures/pbr/${baseName}_emissive.jpg`, true, rx, ry);
+  }
+  return suite;
+}
+
+export function loadWaterNormalMap(repeatX = 12, repeatY = 3): THREE.Texture {
+  return loadCached('/assets/textures/pbr/water_normal.png', false, repeatX, repeatY);
+}
+
+export function loadFabricMicroMaps(repeatX = 6, repeatY = 6): {
+  normalMap: THREE.Texture;
+  roughnessMap: THREE.Texture;
+} {
+  return {
+    normalMap: loadCached('/assets/textures/pbr/fabric_weave_normal.png', false, repeatX, repeatY),
+    roughnessMap: loadCached('/assets/textures/pbr/fabric_weave_roughness.jpg', false, repeatX, repeatY)
+  };
 }
 
 let sharedDetailNormalMap: THREE.DataTexture | null = null;
@@ -26,7 +79,6 @@ export function createDetailNormalMap(repeatX = 4, repeatY = 4): THREE.Texture {
     const data = new Uint8Array(size * size * 4);
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
-        // Subtle architectural surface grit + micro-bevel normal perturbation
         const n1 = Math.sin(x * 0.45) * Math.cos(y * 0.45);
         const n2 = (((x * 73856093) ^ (y * 19349663)) & 255) / 255 - 0.5;
         const nx = Math.max(0, Math.min(255, Math.round(128 + (n1 * 12 + n2 * 22))));
@@ -49,4 +101,3 @@ export function createDetailNormalMap(repeatX = 4, repeatY = 4): THREE.Texture {
   cloned.needsUpdate = true;
   return cloned;
 }
-

@@ -8,6 +8,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { GameSettings } from '../types/game';
 
 export type GraphicsStyle = 'huke_vn' | 'clean_anime';
 
@@ -43,25 +44,18 @@ const SteinsGateAnimeShader = {
       vec3 col = tex.rgb;
 
       float lum = dot(col, vec3(0.299, 0.587, 0.114));
-
-      // White Fox / huke anime film grading:
-      // 1) Muted olive-slate shadow tint (#1e2220)
       vec3 shadowTint = vec3(0.118, 0.133, 0.125);
-      // 2) Subtle warm-amber highlight lift
       vec3 highlightLift = vec3(1.03, 0.99, 0.92);
 
       vec3 graded = mix(col, mix(col, shadowTint * 1.45 + col * 0.65, 0.22), (1.0 - smoothstep(0.05, 0.55, lum)) * uTintStrength);
       graded = mix(graded, graded * highlightLift, smoothstep(0.45, 0.95, lum) * 0.45 * uTintStrength);
 
-      // Slight anime contrast & desaturated summer atmosphere
       vec3 muted = mix(vec3(lum), graded, mix(1.0, 0.91, uTintStrength));
       col = mix(col, muted, 0.85 * uTintStrength);
 
-      // Fine stippled paper / film grain (huke texture signature)
       float grain = (hash12(vUv * 950.0 + fract(uTime * 0.13) * 17.0) - 0.5) * uGrainIntensity;
       col += grain;
 
-      // Soft cinema vignette
       vec2 centered = vUv - 0.5;
       float vig = 1.0 - dot(centered, centered) * 0.36 * uTintStrength;
       col *= clamp(vig, 0.72, 1.0);
@@ -95,16 +89,20 @@ export class GameRenderer {
   public readonly renderer: THREE.WebGLRenderer;
   public readonly outlineEffect: OutlineEffect;
   private composer: EffectComposer | null = null;
+  private outlinePass: OutlinePassAdapter | null = null;
   private animeShaderPass: ShaderPass | null = null;
   private bloomPass: UnrealBloomPass | null = null;
   private smaaPass: SMAAPass | null = null;
   private pmremGenerator: THREE.PMREMGenerator;
   private envInitialized = false;
+  private renderScale = 1.0;
+  private pendingSettings: GameSettings | null = null;
   public style: GraphicsStyle = 'clean_anime';
 
   constructor(container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
+      preserveDrawingBuffer: true,
       powerPreference: 'high-performance'
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -140,11 +138,12 @@ export class GameRenderer {
     if (this.composer) return this.composer;
 
     const composer = new EffectComposer(this.renderer);
-    composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const pr = Math.min(window.devicePixelRatio || 1, 2) * this.renderScale;
+    composer.setPixelRatio(pr);
     composer.setSize(window.innerWidth, window.innerHeight);
 
     const renderPass = new RenderPass(scene, camera);
-    const outlinePass = new OutlinePassAdapter(this.outlineEffect, scene, camera);
+    this.outlinePass = new OutlinePassAdapter(this.outlineEffect, scene, camera);
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(window.innerWidth, window.innerHeight),
       0.24,
@@ -153,18 +152,37 @@ export class GameRenderer {
     );
     const outputPass = new OutputPass();
     this.animeShaderPass = new ShaderPass(SteinsGateAnimeShader);
-    const pr = Math.min(window.devicePixelRatio || 1, 2);
     this.smaaPass = new SMAAPass(window.innerWidth * pr, window.innerHeight * pr);
 
     composer.addPass(renderPass);
-    composer.addPass(outlinePass);
+    composer.addPass(this.outlinePass);
     composer.addPass(this.bloomPass);
     composer.addPass(outputPass);
     composer.addPass(this.animeShaderPass);
     composer.addPass(this.smaaPass);
 
     this.composer = composer;
+    if (this.pendingSettings) {
+      this.applySettings(this.pendingSettings);
+    }
     return composer;
+  }
+
+  public applySettings(s: GameSettings): void {
+    this.pendingSettings = s;
+    this.renderScale = Math.max(0.6, Math.min(1.5, s.renderScale));
+    const pr = Math.min(window.devicePixelRatio || 1, 2) * this.renderScale;
+    this.renderer.setPixelRatio(pr);
+    this.renderer.shadowMap.enabled = s.shadows;
+    if (this.composer) {
+      this.composer.setPixelRatio(pr);
+    }
+    if (this.bloomPass) {
+      this.bloomPass.enabled = s.bloom;
+    }
+    if (this.outlinePass) {
+      this.outlinePass.enabled = s.outlines;
+    }
   }
 
   public toggleGraphicsStyle(): GraphicsStyle {
@@ -174,6 +192,10 @@ export class GameRenderer {
       this.animeShaderPass.uniforms.uTintStrength.value = this.style === 'huke_vn' ? 1.0 : 0.25;
     }
     return this.style;
+  }
+
+  public captureScreenshot(): string {
+    return this.renderer.domElement.toDataURL('image/png');
   }
 
   public render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, elapsed = 0): void {

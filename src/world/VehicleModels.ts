@@ -4,6 +4,7 @@ import { disableOutline } from '../engine/AnimeMaterials';
 export interface VehicleRig {
   group: THREE.Group;
   wheels: THREE.Object3D[];
+  headlightBeams: THREE.Group;
 }
 
 function createWheel(radius = 0.32, width = 0.22): THREE.Group {
@@ -39,7 +40,7 @@ function addCarLightsAndBumpers(
   halfL: number,
   yLight = 0.56,
   yBumper = 0.34
-): void {
+): THREE.Group {
   const chromeMat = disableOutline(
     new THREE.MeshStandardMaterial({ color: '#dde3ec', metalness: 0.9, roughness: 0.2 })
   );
@@ -91,6 +92,29 @@ function addCarLightsAndBumpers(
     mirror.position.set(sx * (halfW + 0.08), 0.96, 0.52);
     car.add(hl, tl, mirror);
   }
+
+  // Forward ground headlight projection cones for dusk/night/rain
+  const beams = new THREE.Group();
+  const beamMat = disableOutline(
+    new THREE.MeshBasicMaterial({
+      color: '#fff4cc',
+      transparent: true,
+      opacity: 0.16,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    })
+  );
+  for (const sx of [-1, 1]) {
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(1.1, 6.2, 12, 1, true), beamMat);
+    cone.rotation.x = -Math.PI / 2;
+    cone.position.set(sx * (halfW - 0.28), 0.36, halfL + 3.15);
+    cone.scale.y = 1.0;
+    cone.scale.z = 0.22;
+    beams.add(cone);
+  }
+  beams.visible = false;
+  car.add(beams);
+  return beams;
 }
 
 export function createTokyoTaxi(): VehicleRig {
@@ -173,7 +197,7 @@ export function createTokyoTaxi(): VehicleRig {
   lantern.position.set(0, 1.48, 0.05);
   car.add(lantern);
 
-  addCarLightsAndBumpers(car, 0.92, 2.18, 0.58, 0.34);
+  const headlightBeams = addCarLightsAndBumpers(car, 0.92, 2.18, 0.58, 0.34);
 
   for (const [wx, wz] of [
     [-0.86, 1.32],
@@ -187,7 +211,7 @@ export function createTokyoTaxi(): VehicleRig {
     wheels.push(w);
   }
 
-  return { group: car, wheels };
+  return { group: car, wheels, headlightBeams };
 }
 
 export function createKeiVan(): VehicleRig {
@@ -240,7 +264,7 @@ export function createKeiVan(): VehicleRig {
   sideWins.position.set(0, 1.32, -0.1);
   van.add(windshield, sideWins);
 
-  addCarLightsAndBumpers(van, 0.84, 1.88, 0.6, 0.34);
+  const headlightBeams = addCarLightsAndBumpers(van, 0.84, 1.88, 0.6, 0.34);
 
   for (const [wx, wz] of [
     [-0.78, 1.15],
@@ -254,7 +278,7 @@ export function createKeiVan(): VehicleRig {
     wheels.push(w);
   }
 
-  return { group: van, wheels };
+  return { group: van, wheels, headlightBeams };
 }
 
 export function createJdmCoupe(color = '#d1343e'): VehicleRig {
@@ -316,7 +340,7 @@ export function createJdmCoupe(color = '#d1343e'): VehicleRig {
   sR.position.x = 0.55;
   car.add(wing, sL, sR);
 
-  addCarLightsAndBumpers(car, 0.94, 2.2, 0.5, 0.28);
+  const headlightBeams = addCarLightsAndBumpers(car, 0.94, 2.2, 0.5, 0.28);
 
   for (const [wx, wz] of [
     [-0.88, 1.35],
@@ -330,7 +354,7 @@ export function createJdmCoupe(color = '#d1343e'): VehicleRig {
     wheels.push(w);
   }
 
-  return { group: car, wheels };
+  return { group: car, wheels, headlightBeams };
 }
 
 export function createJRTrain(line: 'yamanote' | 'sobu' = 'yamanote'): THREE.Group {

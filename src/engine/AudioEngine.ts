@@ -1,13 +1,24 @@
+import { GameSettings } from '../types/game';
+
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private bgmGain: GainNode | null = null;
+  private sfxGain: GainNode | null = null;
+  private ambienceGain: GainNode | null = null;
   private cicadaGain: GainNode | null = null;
+  private rainGain: GainNode | null = null;
+
   private muted = false;
   private bgmEnabled = true;
   private unlocked = false;
   private bgmTimer: number | null = null;
   private noteIndex = 0;
+
+  private masterVol = 0.7;
+  private bgmVol = 0.65;
+  private sfxVol = 0.85;
+  private ambienceVol = 0.7;
 
   // Melancholic Steins;Gate-inspired Gate of Steiner / Believe Me arpeggio (original synthesis)
   private readonly bgmNotes = [
@@ -20,17 +31,27 @@ export class AudioEngine {
   public unlock(): void {
     if (this.unlocked) return;
     try {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this.muted ? 0 : 0.45;
+      this.masterGain.gain.value = this.muted ? 0 : this.masterVol * 0.6;
       this.masterGain.connect(this.ctx.destination);
 
       this.bgmGain = this.ctx.createGain();
-      this.bgmGain.gain.value = this.bgmEnabled ? 0.14 : 0;
+      this.bgmGain.gain.value = this.bgmEnabled ? 0.22 * this.bgmVol : 0;
       this.bgmGain.connect(this.masterGain);
 
+      this.sfxGain = this.ctx.createGain();
+      this.sfxGain.gain.value = this.sfxVol;
+      this.sfxGain.connect(this.masterGain);
+
+      this.ambienceGain = this.ctx.createGain();
+      this.ambienceGain.gain.value = this.ambienceVol;
+      this.ambienceGain.connect(this.masterGain);
+
       this.setupCicadaBed();
+      this.setupRainBed();
       this.startBgmLoop();
       this.unlocked = true;
     } catch {
@@ -38,33 +59,66 @@ export class AudioEngine {
     }
   }
 
+  public applySettings(s: GameSettings): void {
+    this.masterVol = s.masterVolume;
+    this.bgmVol = s.bgmVolume;
+    this.sfxVol = s.sfxVolume;
+    this.ambienceVol = s.ambienceVolume;
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    if (this.masterGain) {
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.masterVol * 0.6, t, 0.05);
+    }
+    if (this.bgmGain) {
+      this.bgmGain.gain.setTargetAtTime(this.bgmEnabled ? 0.22 * this.bgmVol : 0, t, 0.1);
+    }
+    if (this.sfxGain) {
+      this.sfxGain.gain.setTargetAtTime(this.sfxVol, t, 0.05);
+    }
+    if (this.ambienceGain) {
+      this.ambienceGain.gain.setTargetAtTime(this.ambienceVol, t, 0.1);
+    }
+  }
+
   public setMuted(muted: boolean): void {
     this.muted = muted;
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.45, this.ctx.currentTime, 0.05);
+      this.masterGain.gain.setTargetAtTime(muted ? 0 : this.masterVol * 0.6, this.ctx.currentTime, 0.05);
     }
   }
 
   public setBgmEnabled(enabled: boolean): void {
     this.bgmEnabled = enabled;
     if (this.bgmGain && this.ctx) {
-      this.bgmGain.gain.setTargetAtTime(enabled ? 0.14 : 0, this.ctx.currentTime, 0.15);
+      this.bgmGain.gain.setTargetAtTime(enabled ? 0.22 * this.bgmVol : 0, this.ctx.currentTime, 0.15);
     }
   }
 
-  public updateAmbience(isDaytime: boolean, isIndoors: boolean): void {
-    if (!this.cicadaGain || !this.ctx) return;
-    const target = !isIndoors && isDaytime ? 0.045 : isIndoors ? 0.004 : 0.012;
-    this.cicadaGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.4);
+  public updateAmbience(isDaytime: boolean, isIndoors: boolean, rainIntensity = 0): void {
+    if (!this.ctx) return;
+    if (this.cicadaGain) {
+      const cicadaTarget =
+        rainIntensity > 0.45
+          ? 0.002
+          : !isIndoors && isDaytime
+            ? 0.055
+            : isIndoors
+              ? 0.004
+              : 0.014;
+      this.cicadaGain.gain.setTargetAtTime(cicadaTarget, this.ctx.currentTime, 0.4);
+    }
+    if (this.rainGain) {
+      const rainTarget = rainIntensity * (isIndoors ? 0.025 : 0.12);
+      this.rainGain.gain.setTargetAtTime(rainTarget, this.ctx.currentTime, 0.35);
+    }
   }
 
   private setupCicadaBed(): void {
-    if (!this.ctx || !this.masterGain) return;
+    if (!this.ctx || !this.ambienceGain) return;
     const bufferSize = this.ctx.sampleRate * 2;
     const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < bufferSize; i++) {
-      // Rhythmic Tokyo summer cicada amplitude modulation
       const t = i / this.ctx.sampleRate;
       const env = 0.5 + 0.5 * Math.sin(t * Math.PI * 14);
       data[i] = (Math.random() * 2 - 1) * env * 0.6;
@@ -83,7 +137,35 @@ export class AudioEngine {
 
     noise.connect(filter);
     filter.connect(this.cicadaGain);
-    this.cicadaGain.connect(this.masterGain);
+    this.cicadaGain.connect(this.ambienceGain);
+    noise.start();
+  }
+
+  private setupRainBed(): void {
+    if (!this.ctx || !this.ambienceGain) return;
+    const bufferSize = this.ctx.sampleRate * 2;
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    let lastOut = 0;
+    for (let i = 0; i < bufferSize; i++) {
+      const white = Math.random() * 2 - 1;
+      lastOut = (lastOut + 0.08 * white) / 1.08;
+      data[i] = lastOut * 2.4 + white * 0.28;
+    }
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+    noise.loop = true;
+
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 2200;
+
+    this.rainGain = this.ctx.createGain();
+    this.rainGain.gain.value = 0;
+
+    noise.connect(lp);
+    lp.connect(this.rainGain);
+    this.rainGain.connect(this.ambienceGain);
     noise.start();
   }
 
@@ -111,8 +193,14 @@ export class AudioEngine {
     }, 520);
   }
 
-  public playTone(freq: number, duration = 0.14, type: OscillatorType = 'sine', volume = 0.18, slideTo?: number): void {
-    if (!this.ctx || !this.masterGain || this.muted) return;
+  public playTone(
+    freq: number,
+    duration = 0.14,
+    type: OscillatorType = 'sine',
+    volume = 0.18,
+    slideTo?: number
+  ): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume();
     }
@@ -127,9 +215,37 @@ export class AudioEngine {
     gain.gain.setValueAtTime(volume, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
     osc.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(this.sfxGain);
     osc.start(now);
     osc.stop(now + duration + 0.02);
+  }
+
+  public playFootstep(surface: 'asphalt' | 'wet' | 'wood' | 'gravel', isSprinting: boolean): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const vol = isSprinting ? 0.095 : 0.055;
+    if (surface === 'wood') {
+      this.playTone(135, 0.055, 'triangle', vol, 72);
+    } else if (surface === 'gravel') {
+      this.playTone(480, 0.045, 'sawtooth', vol * 0.6, 220);
+    } else if (surface === 'wet') {
+      this.playTone(640, 0.06, 'sine', vol * 0.85, 290);
+    } else {
+      this.playTone(185, 0.045, 'sine', vol, 95);
+    }
+  }
+
+  public playCarHorn(): void {
+    this.playTone(415, 0.11, 'sawtooth', 0.08);
+    setTimeout(() => this.playTone(523, 0.14, 'sawtooth', 0.07), 120);
+  }
+
+  public playThunder(): void {
+    this.playTone(68, 0.9, 'sawtooth', 0.16, 32);
+  }
+
+  public playShopPurchase(): void {
+    this.playTone(988, 0.07, 'sine', 0.12);
+    setTimeout(() => this.playTone(1319, 0.11, 'sine', 0.13), 70);
   }
 
   public playPhoneOpen(): void {
@@ -155,11 +271,10 @@ export class AudioEngine {
   }
 
   public playReadingSteiner(): void {
-    if (!this.ctx || !this.masterGain || this.muted) return;
+    if (!this.ctx || !this.sfxGain || this.muted) return;
     if (this.ctx.state === 'suspended') void this.ctx.resume();
     const now = this.ctx.currentTime;
 
-    // Deep time-warp sub drop + high-frequency Kerr crackle sweep
     const sub = this.ctx.createOscillator();
     const subGain = this.ctx.createGain();
     sub.type = 'sawtooth';
@@ -168,7 +283,7 @@ export class AudioEngine {
     subGain.gain.setValueAtTime(0.35, now);
     subGain.gain.exponentialRampToValueAtTime(0.001, now + 1.45);
     sub.connect(subGain);
-    subGain.connect(this.masterGain);
+    subGain.connect(this.sfxGain);
     sub.start(now);
     sub.stop(now + 1.5);
 
@@ -180,7 +295,7 @@ export class AudioEngine {
     highGain.gain.setValueAtTime(0.16, now);
     highGain.gain.exponentialRampToValueAtTime(0.001, now + 1.15);
     high.connect(highGain);
-    highGain.connect(this.masterGain);
+    highGain.connect(this.sfxGain);
     high.start(now);
     high.stop(now + 1.2);
   }
@@ -194,4 +309,3 @@ export class AudioEngine {
 }
 
 export const audioEngine = new AudioEngine();
-

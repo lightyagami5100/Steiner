@@ -1,14 +1,22 @@
 import * as THREE from 'three';
 import { createToonMaterial, disableOutline } from '../engine/AnimeMaterials';
+import { loadPbrMaps } from '../engine/AssetTextures';
 import { createSignMaterial } from './ProceduralTextures';
 
-export function createTrafficSignal(): THREE.Group {
+export type SignalLightState = 'green' | 'yellow' | 'red';
+
+export interface TrafficSignalRig {
+  group: THREE.Group;
+  setLight: (state: SignalLightState) => void;
+}
+
+export function createTrafficSignal(): TrafficSignalRig {
   const g = new THREE.Group();
   const poleMat = disableOutline(
-    new THREE.MeshStandardMaterial({ color: '#7d8690', metalness: 0.55, roughness: 0.45 })
+    new THREE.MeshStandardMaterial({ color: '#7d8690', metalness: 0.62, roughness: 0.38 })
   );
   const boxMat = disableOutline(
-    new THREE.MeshStandardMaterial({ color: '#272c33', metalness: 0.4, roughness: 0.5 })
+    new THREE.MeshStandardMaterial({ color: '#272c33', metalness: 0.45, roughness: 0.5 })
   );
 
   const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 5.4, 10), poleMat);
@@ -22,32 +30,60 @@ export function createTrafficSignal(): THREE.Group {
   const housing = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.46, 0.34), boxMat);
   housing.position.set(2.2, 4.9, 0);
 
-  const lightSpecs: [number, string][] = [
-    [1.75, '#42f59b'],
-    [2.2, '#ffb733'],
-    [2.65, '#ff3344']
+  const greenMat = disableOutline(
+    new THREE.MeshStandardMaterial({ color: '#266848', emissive: '#3cf598', emissiveIntensity: 1.8 })
+  );
+  const yellowMat = disableOutline(
+    new THREE.MeshStandardMaterial({ color: '#6b5320', emissive: '#ffbf38', emissiveIntensity: 0.08 })
+  );
+  const redMat = disableOutline(
+    new THREE.MeshStandardMaterial({ color: '#6b2228', emissive: '#ff3344', emissiveIntensity: 0.08 })
+  );
+
+  const lensSpecs: [number, THREE.MeshStandardMaterial][] = [
+    [1.75, greenMat],
+    [2.2, yellowMat],
+    [2.65, redMat]
   ];
-  for (const [lx, col] of lightSpecs) {
-    const lens = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.13, 0.13, 0.38, 12),
-      disableOutline(new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1.3 }))
-    );
+  for (const [lx, mat] of lightSpecsToPairs(lensSpecs)) {
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.38, 12), mat);
     lens.rotation.x = Math.PI / 2;
     lens.position.set(lx, 4.9, 0.02);
     g.add(lens);
   }
 
-  // Pedestrian signal box lower on pole
   const pedBox = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.62, 0.24), boxMat);
   pedBox.position.set(0.24, 3.1, 0);
-  const pedWalk = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.2, 0.2),
-    disableOutline(new THREE.MeshStandardMaterial({ color: '#39e68d', emissive: '#39e68d', emissiveIntensity: 1.1 }))
+  const pedWalkMat = disableOutline(
+    new THREE.MeshStandardMaterial({ color: '#2c8256', emissive: '#39e68d', emissiveIntensity: 1.3 })
   );
+  const pedWalk = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.2), pedWalkMat);
   pedWalk.position.set(0.24, 2.96, 0.13);
 
-  g.add(post, arm, housing, pedBox, pedWalk);
-  return g;
+  const pedStopMat = disableOutline(
+    new THREE.MeshStandardMaterial({ color: '#6e2329', emissive: '#ff3849', emissiveIntensity: 0.08 })
+  );
+  const pedStop = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.2), pedStopMat);
+  pedStop.position.set(0.24, 3.22, 0.13);
+
+  g.add(post, arm, housing, pedBox, pedWalk, pedStop);
+
+  let current: SignalLightState | null = null;
+  const setLight = (state: SignalLightState) => {
+    if (current === state) return;
+    current = state;
+    greenMat.emissiveIntensity = state === 'green' ? 2.1 : 0.06;
+    yellowMat.emissiveIntensity = state === 'yellow' ? 2.1 : 0.06;
+    redMat.emissiveIntensity = state === 'red' ? 2.2 : 0.06;
+    pedWalkMat.emissiveIntensity = state === 'red' ? 1.5 : 0.06;
+    pedStopMat.emissiveIntensity = state === 'red' ? 0.06 : 1.5;
+  };
+  setLight('green');
+  return { group: g, setLight };
+}
+
+function lightSpecsToPairs(arr: [number, THREE.MeshStandardMaterial][]) {
+  return arr;
 }
 
 export function createPedestrianGuardrail(length = 8): THREE.Group {
@@ -100,8 +136,15 @@ export function createDetailedTree(scale = 1): THREE.Group {
 
 export function createBench(): THREE.Group {
   const g = new THREE.Group();
-  const woodMat = createToonMaterial({ color: '#7a5438' });
-  const ironMat = disableOutline(new THREE.MeshStandardMaterial({ color: '#272b33', metalness: 0.6, roughness: 0.5 }));
+  const woodMaps = loadPbrMaps('shrine_wood', { repeatX: 1, repeatY: 1 });
+  const woodMat = disableOutline(
+    new THREE.MeshStandardMaterial({
+      map: woodMaps.map,
+      normalMap: woodMaps.normalMap,
+      roughnessMap: woodMaps.roughnessMap
+    })
+  );
+  const ironMat = disableOutline(new THREE.MeshStandardMaterial({ color: '#272b33', metalness: 0.65, roughness: 0.45 }));
   const seat = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.1, 0.55), woodMat);
   seat.position.y = 0.48;
   const back = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.42, 0.08), woodMat);
@@ -120,7 +163,7 @@ export function createDkPepperVendingMachine(): THREE.Group {
   const g = new THREE.Group();
   const body = new THREE.Mesh(
     new THREE.BoxGeometry(1.32, 2.24, 0.96),
-    disableOutline(new THREE.MeshStandardMaterial({ color: '#8f1b2b', roughness: 0.32, metalness: 0.3 }))
+    disableOutline(new THREE.MeshStandardMaterial({ color: '#8f1b2b', roughness: 0.28, metalness: 0.38 }))
   );
   body.position.y = 1.12;
   body.castShadow = true;
@@ -142,7 +185,7 @@ export function createDkPepperVendingMachine(): THREE.Group {
 
 export function createGachaponBank(): THREE.Group {
   const g = new THREE.Group();
-  const bodyMat = disableOutline(new THREE.MeshStandardMaterial({ color: '#f2f4f8', roughness: 0.35 }));
+  const bodyMat = disableOutline(new THREE.MeshStandardMaterial({ color: '#f2f4f8', roughness: 0.32 }));
   const domeMat = disableOutline(
     new THREE.MeshStandardMaterial({
       color: '#bfe8ff',
@@ -167,24 +210,105 @@ export function createGachaponBank(): THREE.Group {
     dial.position.set(gx, 0.66, 0.38);
     g.add(base, dome, dial);
 
-    // Colorful Upa capsules visible inside!
     const capColors = ['#4de382', '#ff7ec6', '#4bb6ff', '#ffd147'];
     for (let i = 0; i < 4; i++) {
       const cap = new THREE.Mesh(
         new THREE.SphereGeometry(0.11, 8, 8),
         disableOutline(new THREE.MeshStandardMaterial({ color: capColors[i], roughness: 0.25 }))
       );
-      cap.position.set(gx + (i % 2 === 0 ? -0.12 : 0.12), 1.15 + Math.floor(i / 2) * 0.22, (i % 2 === 0 ? 0.1 : -0.1));
+      cap.position.set(
+        gx + (i % 2 === 0 ? -0.12 : 0.12),
+        1.15 + Math.floor(i / 2) * 0.22,
+        i % 2 === 0 ? 0.1 : -0.1
+      );
       g.add(cap);
     }
   }
   return g;
 }
 
+export function createAkibaGiftStall(): THREE.Group {
+  const g = new THREE.Group();
+  const woodMaps = loadPbrMaps('shrine_wood', { repeatX: 1, repeatY: 1 });
+  const counterMat = disableOutline(
+    new THREE.MeshStandardMaterial({
+      map: woodMaps.map,
+      normalMap: woodMaps.normalMap,
+      roughnessMap: woodMaps.roughnessMap
+    })
+  );
+  const frameMat = disableOutline(new THREE.MeshStandardMaterial({ color: '#2b3240', metalness: 0.55, roughness: 0.4 }));
+  const canopyMat = createToonMaterial({ color: '#d9532f' });
+  const trimMat = createToonMaterial({ color: '#f7ead2' });
+
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.96, 1.5), counterMat);
+  counter.position.set(0, 0.48, 0);
+  counter.castShadow = true;
+  counter.receiveShadow = true;
+  g.add(counter);
+
+  for (const px of [-1.45, 1.45]) {
+    for (const pz of [-0.65, 0.65]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.5, 8), frameMat);
+      post.position.set(px, 1.25, pz);
+      g.add(post);
+    }
+  }
+
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.22, 2.2), canopyMat);
+  roof.position.set(0, 2.55, 0.1);
+  roof.rotation.x = 0.12;
+  roof.castShadow = true;
+  const valance = new THREE.Mesh(new THREE.BoxGeometry(3.62, 0.18, 0.08), trimMat);
+  valance.position.set(0, 2.38, 1.18);
+  g.add(roof, valance);
+
+  const sign = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.1, 0.72),
+    createSignMaterial('#24120c', '#ffb647', '秋葉原ジャンク＆お土産', 'AKIBA PARTS • KARAAGE • GIFTS', 0.75)
+  );
+  sign.position.set(0, 2.86, 0.9);
+  g.add(sign);
+
+  // Display boxes on counter
+  const itemCols = ['#ff8c42', '#3de0c8', '#f5cb5c', '#e6648b'];
+  for (let i = 0; i < 4; i++) {
+    const box = new THREE.Mesh(
+      new THREE.BoxGeometry(0.45, 0.28, 0.45),
+      createToonMaterial({ color: itemCols[i] })
+    );
+    box.position.set(-1.05 + i * 0.7, 1.1, 0.18);
+    g.add(box);
+  }
+
+  return g;
+}
+
+export function createUmbrella(color = '#3b7bd9'): THREE.Group {
+  const g = new THREE.Group();
+  const handleMat = disableOutline(new THREE.MeshStandardMaterial({ color: '#1b1d22', metalness: 0.5, roughness: 0.4 }));
+  const canopyMat = createToonMaterial({
+    color,
+    side: THREE.DoubleSide,
+    transparent: color === '#dff2ff',
+    opacity: color === '#dff2ff' ? 0.65 : 1.0
+  });
+
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.85, 6), handleMat);
+  shaft.position.y = 0.42;
+  const canopy = new THREE.Mesh(
+    new THREE.ConeGeometry(0.56, 0.26, 10, 1, true),
+    canopyMat
+  );
+  canopy.position.y = 0.74;
+  g.add(shaft, canopy);
+  return g;
+}
+
 export function createFG204Satellite(): THREE.Group {
   const sat = new THREE.Group();
   const hullMat = disableOutline(
-    new THREE.MeshStandardMaterial({ color: '#424e60', metalness: 0.78, roughness: 0.35 })
+    new THREE.MeshStandardMaterial({ color: '#424e60', metalness: 0.82, roughness: 0.32 })
   );
   const darkMetal = disableOutline(
     new THREE.MeshStandardMaterial({ color: '#242933', metalness: 0.85, roughness: 0.4 })
@@ -193,14 +317,12 @@ export function createFG204Satellite(): THREE.Group {
     new THREE.MeshStandardMaterial({ color: '#5ce3ff', emissive: '#1ab8ff', emissiveIntensity: 1.8 })
   );
 
-  // Armored octagonal fuselage
   const hull = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 4.3, 10.5, 8), hullMat);
   hull.rotation.z = 0.72;
   hull.rotation.y = 0.25;
   hull.castShadow = true;
   sat.add(hull);
 
-  // Radiator fins & hydraulic ribs
   for (let i = 0; i < 4; i++) {
     const ang = (i / 4) * Math.PI * 2;
     const fin = new THREE.Mesh(new THREE.BoxGeometry(0.35, 6.2, 1.8), darkMetal);
@@ -209,13 +331,11 @@ export function createFG204Satellite(): THREE.Group {
     sat.add(fin);
   }
 
-  // Glowing temporal singularity ring
   const ring = new THREE.Mesh(new THREE.TorusGeometry(3.7, 0.32, 10, 24), glowMat);
   ring.rotation.z = 0.72;
   ring.position.set(-1.9, 1.6, 0);
   sat.add(ring);
 
-  // Shattered masonry & red/white barricade
   const debris = new THREE.Mesh(
     new THREE.DodecahedronGeometry(2.6, 0),
     createToonMaterial({ color: '#8a826c' })
